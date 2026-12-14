@@ -2,17 +2,20 @@
 Sets Mailcode up on this computer. Run it once (double-click Install.cmd),
 and again if you move the Mailcode folder.
 
-It does four things, none of which need administrator rights:
-  1. Builds Mailcode's own Python environment in receiver\.venv.
-  2. Tells Chrome and Edge where Mailcode's helper is, so the extension can
+It does these things, none of which need administrator rights:
+  1. Finds Python, and offers to install it when it is missing.
+  2. Builds Mailcode's own Python environment in receiver\.venv.
+  3. Tells Chrome and Edge where Mailcode's helper is, so the extension can
      find and start the service by itself (no token to copy).
-  3. Makes the service start hidden with Windows.
-  4. Starts the service.
+  4. Makes the service start hidden with Windows, and starts it.
+  5. Opens the browser's extensions page and copies the extension folder's
+     path, ready for "Load unpacked".
 
     powershell -ExecutionPolicy Bypass -File install.ps1
+    powershell -ExecutionPolicy Bypass -File install.ps1 -NoBrowser    # skip step 5
     powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 #>
-param([switch]$Uninstall)
+param([switch]$Uninstall, [switch]$NoBrowser)
 
 $ErrorActionPreference = 'Stop'
 $root      = $PSScriptRoot
@@ -30,14 +33,51 @@ if ($Uninstall) {
     return
 }
 
-# --- 1. Python environment
+# --- 1. Python
+
+# A Python that is 3.11 or newer, as the command to run it (a program and its
+# first arguments), or nothing when there is none.
+function Find-Python {
+    $candidates = @()
+    $launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($launcher) { $candidates += , @($launcher.Source, '-3') }
+    $onPath = Get-Command python -ErrorAction SilentlyContinue
+    # The "python" in WindowsApps is not Python: it only opens the Microsoft Store.
+    if ($onPath -and $onPath.Source -notlike '*\WindowsApps\*') { $candidates += , @($onPath.Source) }
+    $usual = "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:ProgramFiles\Python3*\python.exe"
+    Get-ChildItem $usual -ErrorAction SilentlyContinue | Sort-Object FullName -Descending |
+        ForEach-Object { $candidates += , @($_.FullName) }
+
+    foreach ($candidate in $candidates) {
+        $program = $candidate[0]
+        $first   = @($candidate | Select-Object -Skip 1)
+        try {
+            $newEnough = & $program @first -c 'import sys; print(int(sys.version_info >= (3, 11)))' 2>$null
+            if ("$newEnough".Trim() -eq '1') { return , $candidate }
+        } catch { }
+    }
+}
+
 $venvPython = Join-Path $receiver '.venv\Scripts\python.exe'
 if (-not (Test-Path $venvPython)) {
-    $launcher = Get-Command py -ErrorAction SilentlyContinue
-    $python   = Get-Command python -ErrorAction SilentlyContinue
-    if ($launcher)    { & $launcher.Source -3 -m venv (Join-Path $receiver '.venv') }
-    elseif ($python)  { & $python.Source -m venv (Join-Path $receiver '.venv') }
-    else { throw 'Python 3.11 or newer is needed. Install it from https://www.python.org/downloads/ and run this again.' }
+    $python = Find-Python
+    if (-not $python) {
+        'Mailcode needs Python (3.11 or newer), and it is not on this computer.'
+        $winget = Get-Command winget -ErrorAction SilentlyContinue
+        $answer = if ($winget) { Read-Host 'Install Python now? It comes from python.org through Windows'' own installer. [Y/n]' } else { 'n' }
+        if ($winget -and $answer -notmatch '^\s*n') {
+            & $winget.Source install --exact --id Python.Python.3.13 --scope user --accept-package-agreements --accept-source-agreements
+            $python = Find-Python
+        }
+        if (-not $python) {
+            throw 'Install Python from https://www.python.org/downloads/ (tick "Add python.exe to PATH"), then run this again.'
+        }
+    }
+    'Setting up Mailcode''s own Python environment...'
+    $program = $python[0]
+    $first   = @($python | Select-Object -Skip 1)
+    & $program @first -m venv (Join-Path $receiver '.venv')
+    if (-not (Test-Path $venvPython)) { throw 'Could not create Mailcode''s Python environment.' }
 }
 'Installing Mailcode''s Python packages (this can take a minute the first time)...'
 & $venvPython -m pip install --quiet --disable-pip-version-check -e $receiver
@@ -70,14 +110,33 @@ foreach ($key in $browsers) {
     if ((Get-Item $entry).GetValue('') -ne $manifest) { throw "Could not register Mailcode's helper at $entry." }
 }
 
-# --- 3 and 4. Start with Windows, and start now
+# --- 3. Start with Windows, and start now
 & (Join-Path $root 'scripts\autostart.ps1') | Out-Null
 
 ''
 'Mailcode is installed and running.'
 ''
-'One step is left, and only the first time:'
-'  1. Open chrome://extensions (or edge://extensions) and switch on "Developer mode".'
+
+# --- 4. The one step a browser does not let an installer do: loading the extension
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+          "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+$edge   = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" |
+          Where-Object { Test-Path $_ } | Select-Object -First 1
+$page   = if ($chrome) { 'chrome://extensions' } else { 'edge://extensions' }
+
+'One step is left, and only the first time. In the browser:'
+'  1. Switch on "Developer mode" (top right of the extensions page).'
 '  2. Click "Load unpacked" and choose this folder:'
 "       $extension"
-'  3. On the settings page that opens, click "Add Gmail" or "Add Outlook".'
+'  3. On the Mailcode page that opens, click "Add mailbox".'
+''
+if (-not $NoBrowser) {
+    try { Set-Clipboard -Value $extension; 'The folder''s path is copied: paste it into the folder window with Ctrl+V.' } catch { }
+    $browser = if ($chrome) { $chrome } else { $edge }
+    if ($browser) {
+        Start-Process -FilePath $browser -ArgumentList $page
+        "The extensions page is opening ($page)."
+    } else {
+        "Open $page in Chrome or Edge."
+    }
+}
