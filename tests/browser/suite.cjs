@@ -141,9 +141,9 @@ const only = (...names) => {
     await options.screenshot({ path: path.join(SHOTS, "options-overview.png") });
 
     await tab("mailboxes");
-    await options.waitForSelector("#mailboxes .pill");
+    await options.waitForSelector("#mailboxes .avatar");
     const listed = (await options.innerText("#mailboxes")).split("\n").join(" | ");
-    check("settings: mailbox listed as connected", listed.includes("demo") && listed.includes("Connected") && listed.includes("Folder of saved emails"), listed);
+    check("settings: a working mailbox is listed without a status label", listed.includes("demo") && listed.includes("Folder of saved emails") && !listed.includes("Connected") && !(await options.isVisible("#sideState")), listed);
     check("settings: only the chosen section shows", !(await options.isVisible("#statusCard")) && (await options.isVisible("#addMailbox")));
     await options.screenshot({ path: path.join(SHOTS, "options.png") });
 
@@ -443,7 +443,7 @@ const only = (...names) => {
     await popup.waitForSelector("#recent:not([hidden])", { timeout: 8000 }).catch(() => {});
     check("popup lists the earlier code", /\d{6}/.test(await popup.innerText("#recentList").catch(() => "")), (await popup.innerText("#recentList").catch(() => "")).split("\n").join(" "));
     check("popup: an earlier verify link can be opened or copied", /Copy link/.test(await popup.innerText("#recentList")) && /Verify/.test(await popup.innerText("#recentList")));
-    check("popup shows the service status", (await popup.innerText("#service")).includes("demo connected"), await popup.innerText("#service"));
+    check("popup: no status line while everything works", !(await popup.isVisible("#service")));
     check("popup shows a code", /^\d{6}$/.test(await popup.textContent("#code")), `${await popup.textContent("#code")} | ${await popup.innerText("#fromName")} | ${await popup.innerText("#note")}`);
     await popup.screenshot({ path: path.join(SHOTS, "popup-code.png") });
     const first = await popup.textContent("#code");
@@ -502,10 +502,10 @@ const only = (...names) => {
     await options.bringToFront();
     await options.reload();
     await tab("mailboxes");
-    await options.waitForSelector("#mailboxes .pill");
+    await options.waitForSelector("#mailboxes .avatar");
     const removeButton = '#mailboxes button[aria-label^="Remove"]';
     await options.click(removeButton);
-    check("settings: the first click on Remove only asks", (await options.innerText(removeButton)) === "Remove?" && (await options.locator("#mailboxes .pill").count()) === 1);
+    check("settings: the first click on Remove only asks", (await options.innerText(removeButton)) === "Remove?" && (await options.locator("#mailboxes .avatar").count()) === 1);
     await options.click(removeButton);
     await options.waitForSelector("#mailboxes .empty", { timeout: 10000 }).catch(() => {});
     check("settings: the second click removes the mailbox", (await options.innerText("#mailboxes")).includes("No mailbox yet"), (await options.innerText("#mailboxes")).split("\n").join(" | "));

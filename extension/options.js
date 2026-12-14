@@ -113,8 +113,10 @@ function showState(kind, title, summary) {
   $("statusCard").className = `status ${kind}`;
   $("connectionState").textContent = title;
   $("connectionSummary").textContent = summary;
-  $("sideState").textContent = kind === "running" ? "Running" : kind === "checking" ? "Checking…" : "Not running";
-  $("sideState").className = `state ${kind === "running" ? "good" : kind === "checking" ? "" : "caution"}`;
+  // The corner of the sidebar stays quiet while all is well, and only speaks up when it is not.
+  $("sideState").hidden = kind !== "stopped";
+  $("sideState").textContent = running ? "Needs attention" : "Not running";
+  $("sideState").className = "state caution";
   // Start and Stop need the helper; without it only the status is shown.
   $("power").hidden = !hasHelper || kind === "checking";
   $("power").textContent = running ? "Stop" : "Start";
@@ -139,7 +141,9 @@ function showMailboxes(status) {
       const words = element("div", "setting");
       const kind = KINDS[status.kinds?.[name]] ?? "Mailbox";
       words.append(element("strong", "", address), element("span", "muted", state === "ok" ? kind : `${kind} · ${state}`));
-      const pill = element("span", state === "ok" ? "pill good" : "pill caution", state === "ok" ? "Connected" : "Needs attention");
+      // A working mailbox needs no label; only one that needs attention gets one.
+      const pill = element("span", "pill caution", "Needs attention");
+      pill.hidden = state === "ok";
       // A mailbox whose sign-in ran out is fixed from here with one click.
       const again = element("button", "primary quiet", "Sign in again");
       again.hidden = state === "ok" || !["gmail", "outlook", "imap"].includes(status.kinds?.[name]);

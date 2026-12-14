@@ -225,7 +225,9 @@ async function showStatus() {
           ? `${working[0][0]} connected`
           : `${working.length} mailboxes connected`
         : `${working.length} of ${accounts.length} mailboxes connected`;
-    $("service").className = allFine ? "state good" : "state caution";
+    // Nothing is shown while all is well; the line only appears when something needs attention.
+    $("service").hidden = allFine;
+    $("service").className = "state caution";
     // A mailbox needs signing in to again: one click takes you to where that is done.
     $("service").title = allFine ? "" : "Click to fix this in the settings";
     $("service").style.cursor = allFine ? "" : "pointer";
@@ -233,6 +235,7 @@ async function showStatus() {
   } catch {
     $("service").textContent = (await getSettings()).paused ? "Mailcode is stopped" : "Service not running";
     $("service").className = "state caution";
+    $("service").hidden = false;
   }
   if (!site) return;
   try {

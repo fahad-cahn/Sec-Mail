@@ -305,6 +305,8 @@ code { font: 12px var(--mono); background: var(--sunken); padding: 2px 6px; bord
   border-top: 1px solid var(--line);
 }
 .popup footer span { font-size: 12px; }
+/* With nothing to say, the line at the bottom is not there at all. */
+.popup footer:not(:has(span:not([hidden]):not(:empty))) { display: none; }
 
 /* ---- Settings page: a sidebar and one section at a time ---- */
 
