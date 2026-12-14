@@ -299,7 +299,7 @@ export async function checkProblems() {
 // Looked up once a day at most, and only the version number is fetched.
 
 const LATEST = "https://raw.githubusercontent.com/fahad-cahn/mailcode/main/extension/manifest.json";
-export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/mailcode#download-and-install";
+export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/mailcode#get-it";
 
 export function isNewer(candidate, current) {
   const a = String(candidate).split(".").map(Number);
