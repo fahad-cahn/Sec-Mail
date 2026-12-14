@@ -11,6 +11,7 @@ from google.oauth2.credentials import Credentials
 
 from mailcode import config
 from mailcode.extract import read_html, text_links
+from mailcode.match import addresses_in
 from mailcode.sources import Message, SourceError
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -50,15 +51,23 @@ class GmailSource:
         self._file = config.token_file("gmail", name)
         self._lock = threading.Lock()
         self._seen: dict[str, Message] = {}
+        # One kept-open connection and the sign-in held in memory: each look
+        # is then a single quick request instead of a fresh start.
+        self._session = requests.Session()
+        self._creds: Credentials | None = None
 
     def _access_token(self) -> str:
         if not self._file.exists():
+            self._creds = None
             raise SourceError("The sign-in is missing. Sign in again.")
-        creds = Credentials.from_authorized_user_file(str(self._file))
+        if self._creds is None:
+            self._creds = Credentials.from_authorized_user_file(str(self._file))
+        creds = self._creds
         if not creds.valid:
             try:
                 creds.refresh(Request())
             except RefreshError as error:
+                self._creds = None
                 raise SourceError(
                     "The sign-in has expired. Sign in again."
                 ) from error
@@ -66,7 +75,7 @@ class GmailSource:
         return creds.token
 
     def _get(self, path: str, token: str, **params) -> dict:
-        response = requests.get(
+        response = self._session.get(
             f"{API}/{path}",
             params=params,
             headers={"Authorization": f"Bearer {token}"},
@@ -111,4 +120,5 @@ class GmailSource:
             text=text,
             received=int(raw["internalDate"]) / 1000,
             links=links,
+            to=addresses_in(headers.get("to", "")),
         )

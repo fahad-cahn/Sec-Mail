@@ -13,6 +13,7 @@ class Message:
     text: str
     received: float  # seconds since 1970
     links: list[tuple[str, str]] = field(default_factory=list)  # (label, address)
+    to: list[str] = field(default_factory=list)  # who it is addressed to (normalized); empty when it does not say
 
 
 class SourceError(Exception):

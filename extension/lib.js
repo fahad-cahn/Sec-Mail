@@ -157,8 +157,10 @@ export async function markUsed(key) {
 
 // The newest code (or sign-in link) for `site`. Waits up to `wait` seconds for
 // the email to arrive. With `skipUsed`, emails already handed out are passed over.
-export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [] } = {}) {
+export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [], to = "" } = {}) {
   const query = new URLSearchParams({ site, wait: String(wait) });
+  // The address the page says it emailed, so another address's code is not taken by mistake.
+  if (to) query.set("to", to);
   const exclude = new Set(skip);
   if (skipUsed) for (const key of await usedKeys()) exclude.add(key);
   for (const key of exclude) query.append("exclude", key);
@@ -352,3 +354,6 @@ export async function setSiteRule(site, rule) {
 }
 
 export const ISSUES_PAGE = "https://github.com/fahad-cahn/mailcode/issues/new";
+
+// Ask the service to start watching the mailboxes now, ahead of a code being asked for.
+export const warm = () => ask("/v1/ping?warm=1").catch(() => {});

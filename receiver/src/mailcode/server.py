@@ -202,7 +202,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed():
             return
         if url.path == "/v1/ping":
-            # A quick "are you there, are you paused" that reads no mailbox.
+            # A quick "are you there, are you paused". With warm=1 the mailboxes
+            # start being watched now: the browser sends that when an email
+            # address is typed into a sign-in page, a few seconds before the
+            # code is asked for.
+            if query.get("warm"):
+                self.finder.wake(45)
             self._send(200, {"paused_until": self.finder.paused_until if self.finder.paused else 0})
         elif url.path == "/v1/status":
             config = self.finder.config
@@ -253,7 +258,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             wait = 0
         exclude = set(query.get("exclude", []))
-        found, problems = self.finder.find(site, wait, exclude)
+        to = query.get("to", [""])[0][:254]  # the address the page says it emailed, when it says
+        found, problems = self.finder.find(site, wait, exclude, to)
         if not found:
             paused = self.finder.paused_until if self.finder.paused else 0
             self._send(200, {"code": None, "link": None, "problems": problems, "paused_until": paused})

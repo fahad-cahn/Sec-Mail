@@ -109,10 +109,20 @@ function tick() {
 }
 setInterval(tick, 1000);
 
+// The address the page behind the popup says its code was sent to, if it says.
+async function pageAddress() {
+  if (!site) return "";
+  try {
+    return (await chrome.tabs.sendMessage(tab.id, { type: "mailcode-status" }, { frameId: 0 })).address ?? "";
+  } catch {
+    return "";
+  }
+}
+
 async function load(skipUsed) {
   showOnly("waiting");
   try {
-    const result = await fetchCode(site, { wait: 30, skipUsed });
+    const result = await fetchCode(site, { wait: 30, skipUsed, to: await pageAddress() });
     const host = result.link ? linkHost(result.link) : "";
     if (result.paused_until) {
       fail("Mailcode is paused", `It starts again by itself at ${clock(result.paused_until)}.`);

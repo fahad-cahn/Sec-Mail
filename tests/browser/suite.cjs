@@ -34,6 +34,9 @@ const PAGES = {
     <h1>A project page</h1><p>The site says "we sent a code to your email", and the verification code is typed in for you.</p>
     ${"<p>This is a long page about a project. It explains many things at length and is not a sign-in step at all.</p>".repeat(60)}</body>`,
   "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
+  "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
+    <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
+    <input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
   "/promo": shell(`<form><label>Promo code <input id="one" name="promo_code"></label></form>`),
 };
 
@@ -370,6 +373,21 @@ const only = (...names) => {
     await shortcut("http://localhost:8765/promo");
     await sleep(3000);
     check("a promo-code field is never filled", (await page.inputValue("#one")) === "");
+    await page.close();
+
+    // --- Two addresses on one site: the page says which one it emailed
+    await fresh();
+    only("to-second.eml");
+    await sleep(1500);
+    only("to-second.eml", "site.eml"); // site.eml (to me@example.test) is now the newer of the two
+    fs.utimesSync(path.join(MAIL, "to-second.eml"), new Date(Date.now() - 20000), new Date(Date.now() - 20000));
+    await sleep(3000);
+    page = await open("http://localhost:8765/to");
+    check("a page that names an address gets that address's code, not the newest one", await filledWith(page, "757575"), await page.inputValue("#one"));
+    await page.close();
+    await fresh();
+    page = await open("http://localhost:8765/");
+    check("a page that names no address still gets the newest code", await filledWith(page, "640915"), await page.inputValue("#one"));
     await page.close();
 
     // --- A site with its own rule

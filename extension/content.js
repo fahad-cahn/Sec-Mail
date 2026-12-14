@@ -156,6 +156,50 @@
     return null;
   }
 
+  // ---- Which address the code was sent to ------------------------------------------
+  // With several mailboxes, and above all with two tabs signing in to the same
+  // site, the service needs to know whose code this page is waiting for. A
+  // page usually says ("We sent a code to ada@example.com"); if it does not,
+  // the address typed on the step before is remembered for this tab.
+
+  const ADDRESS = /(?<![\w.%+*•·…-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+  const REMEMBERED = "mailcode-address";
+
+  document.addEventListener(
+    "change",
+    (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLInputElement) || el.type === "password") return;
+      const typed = el.value.trim();
+      if (typed.match(ADDRESS)?.[0] !== typed) return;
+      try {
+        sessionStorage.setItem(REMEMBERED, typed.toLowerCase());
+      } catch {
+        // Some pages do not allow storage; then only what the page shows is used.
+      }
+      // An address typed into a sign-in page: a code is probably on its way.
+      // Have the mailboxes watched from now, so it is found the moment it lands.
+      if (settings.token && settings.autoFill && !settings.siteRules?.[location.hostname]) {
+        chrome.runtime.sendMessage({ type: "mailcode-warm" }).catch(() => {});
+      }
+    },
+    true,
+  );
+
+  function addressOnPage() {
+    const text = document.body?.innerText ?? "";
+    if (text.length <= SHORT_PAGE) {
+      // A masked address (a***@example.com) is skipped by the pattern, so it is never misread.
+      const shown = [...new Set((text.match(ADDRESS) ?? []).map((address) => address.toLowerCase()))];
+      if (shown.length === 1) return shown[0];
+    }
+    try {
+      return sessionStorage.getItem(REMEMBERED) ?? "";
+    } catch {
+      return "";
+    }
+  }
+
   function deepActive() {
     let el = document.activeElement;
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -434,7 +478,7 @@
   let lookTimer;
   const lookSoon = () => {
     clearTimeout(lookTimer);
-    lookTimer = setTimeout(look, 400);
+    lookTimer = setTimeout(look, 150);
   };
 
   // ---- Getting and applying a code --------------------------------------------
@@ -551,7 +595,7 @@
     setState("busy");
     card({ title: "Looking for the emailed code…", detail: "This can take up to 30 seconds.", seconds: 0 });
     try {
-      const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto: false });
+      const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto: false, to: addressOnPage() });
       apply(delivery ?? { kind: "none", text: "Mailcode did not answer." });
     } catch {
       // The extension was reloaded or removed while this page stayed open.
@@ -586,13 +630,14 @@
         const delivery = await chrome.runtime.sendMessage({
           type: "mailcode-grab",
           auto: true,
+          to: addressOnPage(),
           watching: Math.round((Date.now() - started) / 1000),
           skip: skipped,
         });
         if (delivery?.stop) break; // paused, or switched off for this site
         if (!delivery || delivery.kind === "silent") {
           if (delivery?.skip) skipped.push(delivery.skip);
-          await sleep(2000);
+          await sleep(300);
           continue;
         }
         wantedNow = false;
@@ -624,7 +669,7 @@
       reply(apply(message.delivery));
     } else if (message?.type === "mailcode-status") {
       // For the popup: what Mailcode sees on this page.
-      reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching });
+      reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching, address: addressOnPage() });
     } else if (message?.type === "mailcode-diagnose") {
       // For "Report a problem": what the page looks like to Mailcode. No text
       // from the page, no values, nothing that says who the user is.
@@ -641,6 +686,7 @@
         insideFrame: window.top !== window,
         frames: document.querySelectorAll("iframe").length,
         waiting: watching,
+        pageNamesAnAddress: Boolean(addressOnPage()),
       });
     }
   });

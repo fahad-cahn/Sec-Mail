@@ -1,25 +1,31 @@
-"""Look through every mailbox for the code the browser is waiting for."""
+"""Look through every mailbox for the code the browser is waiting for.
+
+Each mailbox is watched by a reader of its own, and only while someone is
+waiting for a code. A request looks at what the readers have brought in so
+far; it never waits for a slow mailbox when the code is already there from a
+fast one.
+"""
 
 import json
 import logging
 import secrets
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from mailcode import config as settings
 from mailcode import sources
 from mailcode.extract import find_code, find_link
-from mailcode.match import SAME_DOMAIN, main_domain, match_level
+from mailcode.match import SAME_DOMAIN, main_domain, match_level, normalize_address
 from mailcode.sources import Message, SourceError
 
-POLL_SECONDS = 3
-# Several tabs may be waiting at once; one look at the mailboxes serves them all.
-SHARE_SECONDS = 2.5
-# While waiting for a site whose mailbox is known, only that mailbox is looked
-# at each time; all of them are looked at again at least this often.
-FULL_EVERY_SECONDS = 9
+# How often a mailbox is looked at while someone waits: the one the site's
+# codes are known to arrive in, and the others.
+HOT_SECONDS = 1.0
+COLD_SECONDS = 2.0
+TROUBLE_SECONDS = 5.0  # a mailbox that just failed is not hammered
+AWAKE_SECONDS = 20  # the readers keep going this long after the last request
+LOOK_SECONDS = 0.4  # how often a waiting request looks at what has come in
 PRACTICE = "practice"  # the pretend mailbox behind the practice page
 PRACTICE_SECONDS = 300
 log = logging.getLogger("mailcode")
@@ -38,16 +44,52 @@ class Found:
         return f"{self.message.account}:{self.message.id}"
 
 
+class _Reader:
+    """Keeps one mailbox's recent messages up to date while the finder is awake."""
+
+    def __init__(self, source, finder: "Finder"):
+        self.source = source
+        self.finder = finder
+        self.messages: list[Message] = []
+        self.problem: str | None = None
+        self.read_at = 0.0  # when the last look finished; 0 before the first one
+        self._thread: threading.Thread | None = None
+        self._guard = threading.Lock()
+
+    def wake(self) -> None:
+        with self._guard:
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._run, daemon=True)
+                self._thread.start()
+
+    def _run(self) -> None:
+        finder = self.finder
+        while time.time() < finder.awake_until and self in finder.readers:
+            started = time.time()
+            try:
+                self.messages = self.source.recent(started - finder.config["max_age_minutes"] * 60)
+                self.problem = None
+            except SourceError as error:
+                self.problem = str(error)
+            except Exception:  # one broken mailbox must not take the others down
+                log.exception("Reading mailbox '%s' failed", self.source.name)
+                self.problem = "could not be read (see mailcode.log)."
+            self.read_at = time.time()
+            finder.news.set()
+            pace = TROUBLE_SECONDS if self.problem else HOT_SECONDS if self.source.name == finder.hot else COLD_SECONDS
+            time.sleep(max(0.05, pace - (time.time() - started)))
+
+
 class Finder:
     def __init__(self, config: dict):
         self.config = config
+        self.awake_until = 0.0
+        self.hot: str | None = None  # the mailbox being looked at most often right now
+        self.news = threading.Event()  # set whenever a reader has finished a look
+        self.readers: list[_Reader] = []
         self.sources = [sources.build(account, config) for account in config["accounts"]]
-        self._pool = ThreadPoolExecutor(max_workers=8)
         # Codes already worked out, so an email is only parsed once.
         self._codes: dict[str, tuple[str | None, tuple[str, str] | None]] = {}
-        self._lock = threading.Lock()
-        self._last: tuple[float, list[Message], dict[str, str]] | None = None
-        self._full_at = 0.0
         self._practice: list[Message] = []
         self.paused_until = 0.0  # "pause for an hour": no code is handed out before this time
         # Which mailbox each site's codes arrive in, learned as codes are found.
@@ -57,11 +99,17 @@ class Finder:
         except (OSError, ValueError):
             self._sites = {}
 
+    @property
+    def sources(self) -> list:
+        return [reader.source for reader in self.readers]
+
+    @sources.setter
+    def sources(self, value: list) -> None:
+        self.readers = [_Reader(source, self) for source in value]
+
     def reload(self) -> None:
         """Take up the account list again after a mailbox was added or removed."""
-        with self._lock:
-            self.sources = [sources.build(account, self.config) for account in self.config["accounts"]]
-            self._last = None
+        self.sources = [sources.build(account, self.config) for account in self.config["accounts"]]
 
     # ---- Pausing ---------------------------------------------------------------
 
@@ -92,13 +140,44 @@ class Finder:
                 received=now,
             )
         )
+        self.news.set()
         return code
 
     # ---- Reading the mailboxes ---------------------------------------------------
 
+    def wake(self, seconds: float = AWAKE_SECONDS) -> None:
+        """Start (or keep) the readers looking at the mailboxes for a while.
+
+        Called by every request, and ahead of time when the browser sees an
+        email address being typed into a sign-in page, so that the mailboxes
+        are already being watched when the code page appears.
+        """
+        if self.paused:
+            return
+        self.awake_until = max(self.awake_until, time.time() + seconds)
+        for reader in self.readers:
+            reader.wake()
+
+    def _settle(self, seconds: float) -> None:
+        """Wait until every mailbox has been looked at since now, or `seconds` have passed."""
+        asked = time.time()
+        while time.time() - asked < seconds:
+            if all(reader.read_at >= asked for reader in self.readers):
+                return
+            self.wake()
+            time.sleep(0.05)
+
+    def _snapshot(self) -> tuple[list[Message], dict[str, str]]:
+        """What the readers have brought in so far, plus the mailboxes in trouble and why."""
+        since = time.time() - self.config["max_age_minutes"] * 60
+        messages = [m for reader in self.readers for m in reader.messages]
+        messages += [m for m in self._practice if time.time() - m.received < PRACTICE_SECONDS]
+        problems = {reader.source.name: reader.problem for reader in self.readers if reader.problem}
+        return [m for m in messages if m.received >= since], problems
+
     def _preferred(self, site: str) -> str | None:
         name = self._sites.get(main_domain(site)) if site else None
-        return name if any(source.name == name for source in self.sources) else None
+        return name if any(reader.source.name == name for reader in self.readers) else None
 
     def _remember(self, site: str, account: str) -> None:
         domain = main_domain(site)
@@ -110,60 +189,38 @@ class Finder:
         except OSError:
             pass
 
-    def _read_all(self, since: float, prefer: str | None = None) -> tuple[list[Message], dict[str, str]]:
-        """Recent messages from every mailbox, plus the mailboxes that failed and why.
-
-        With `prefer`, only that mailbox is read afresh when all of them were
-        read a moment ago; the others' messages are kept from that reading.
-        """
-        with self._lock:
-            now = time.time()
-            if self._last is None or now - self._last[0] > SHARE_SECONDS:
-                window = now - self.config["max_age_minutes"] * 60
-                only = [s for s in self.sources if s.name == prefer] if prefer else []
-                if only and self._last is not None and now - self._full_at < FULL_EVERY_SECONDS:
-                    found, problems = self._read_mailboxes(window, only)
-                    kept = [m for m in self._last[1] if m.account != prefer]
-                    others = {name: why for name, why in self._last[2].items() if name != prefer}
-                    self._last = (now, kept + found, {**others, **problems})
-                else:
-                    self._last = (now, *self._read_mailboxes(window, self.sources))
-                    self._full_at = now
-            _, messages, problems = self._last
-        pretend = [m for m in self._practice if time.time() - m.received < PRACTICE_SECONDS]
-        return [m for m in messages + pretend if m.received >= since], problems
-
-    def _read_mailboxes(self, since: float, which: list) -> tuple[list[Message], dict[str, str]]:
-
-        def read(source):
-            try:
-                return source.recent(since), None
-            except SourceError as error:
-                return [], str(error)
-            except Exception:  # one broken mailbox must not take the others down
-                log.exception("Reading mailbox '%s' failed", source.name)
-                return [], "could not be read (see mailcode.log)."
-
-        messages, problems = [], {}
-        for source, (found, problem) in zip(which, self._pool.map(read, which)):
-            messages += found
-            if problem:
-                problems[source.name] = problem
-        return messages, problems
-
     # ---- Finding codes -------------------------------------------------------------
 
-    def _best(self, messages: list[Message], site: str, exclude: set[str]) -> Found | None:
-        found = self._all(messages, site, exclude)
+    def _best(self, messages: list[Message], site: str, exclude: set[str], to: str = "") -> Found | None:
+        found = self._all(messages, site, exclude, to)
         return found[0] if found else None
 
-    def _all(self, messages: list[Message], site: str, exclude: set[str]) -> list[Found]:
-        """Every code or sign-in link in `messages`, best first."""
+    def _known_address(self, to: str, messages: list[Message]) -> bool:
+        """Is `to` an address Mailcode has reason to believe in: a connected
+        mailbox, or one some recent email was really sent to? A page can show
+        an address in ways that do not read back cleanly (i***n@example.com),
+        and such a reading must not hide every code."""
+        if any(normalize_address(account.get("address", "")) == to for account in self.config["accounts"]):
+            return True
+        return any(to in message.to for message in messages)
+
+    def _all(self, messages: list[Message], site: str, exclude: set[str], to: str = "") -> list[Found]:
+        """Every code or sign-in link in `messages`, best first.
+
+        `to` is the address the page says the code was sent to. An email that
+        is plainly addressed to someone else is then left out, so two tabs
+        signing in to the same site with two addresses each get their own code.
+        """
+        to = normalize_address(to)
+        if to and not self._known_address(to, messages):
+            to = ""
         found = []
         for message in messages:
             key = f"{message.account}:{message.id}"
             if key in exclude:
                 continue
+            if to and message.to and to not in message.to:
+                continue  # addressed to another of the user's addresses
             if key not in self._codes:
                 code = find_code(message.subject, message.text)
                 link = None if code else find_link(message.subject, message.links)
@@ -177,38 +234,51 @@ class Finder:
         found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
         return found
 
-    def find(self, site: str, wait: float, exclude: set[str]) -> tuple[Found | None, dict[str, str]]:
+    def find(self, site: str, wait: float, exclude: set[str], to: str = "") -> tuple[Found | None, dict[str, str]]:
         """The best code for `site`, waiting up to `wait` seconds for a fresh email.
 
-        A code that arrived in the last `fresh_seconds` is returned at once. An
-        older one (up to `max_age_minutes`) is only returned when nothing newer
-        shows up while waiting.
+        A code that arrived in the last `fresh_seconds` is returned the moment
+        any mailbox's reader brings it in. An older one (up to
+        `max_age_minutes`) is only returned when nothing newer shows up while
+        waiting. `to` is the address the page says it emailed.
         """
         if self.paused:
             return None, {}
         deadline = time.time() + wait
-        prefer = self._preferred(site)
+        self.hot = self._preferred(site)
+        self.wake()
+        if wait < 2:
+            # No time to wait for news: make sure every mailbox has had one look first.
+            self._settle(12)
         while True:
+            self.news.clear()
             now = time.time()
-            messages, problems = self._read_all(now - self.config["max_age_minutes"] * 60, prefer)
-            best = self._best(messages, site, exclude)
+            messages, problems = self._snapshot()
+            best = self._best(messages, site, exclude, to)
             is_fresh = best and now - best.message.received <= self.config["fresh_seconds"]
-            if is_fresh or now + POLL_SECONDS > deadline:
+            if is_fresh or now >= deadline:
                 if is_fresh and site and best.site_match >= SAME_DOMAIN:
                     self._remember(site, best.message.account)
                 return best, problems
-            time.sleep(POLL_SECONDS)
+            self.wake()
+            self.news.wait(min(LOOK_SECONDS, max(0.01, deadline - now)))
 
     def recent(self, site: str, limit: int = 6) -> list[Found]:
         """The codes and sign-in links of the last few minutes, newest first."""
         if self.paused:
             return []
-        messages, _ = self._read_all(time.time() - self.config["max_age_minutes"] * 60)
+        self.wake()
+        if any(reader.read_at == 0 for reader in self.readers):
+            self._settle(4)
+        messages, _ = self._snapshot()
         found = [f for f in self._all(messages, site, set()) if f.message.account != PRACTICE]
         found.sort(key=lambda f: f.message.received, reverse=True)
         return found[:limit]
 
     def status(self) -> dict[str, str]:
         """Each mailbox and whether it can be read right now ('ok' or the reason)."""
-        _, problems = self._read_all(time.time() - 60)
-        return {source.name: problems.get(source.name, "ok") for source in self.sources}
+        looked_lately = all(reader.read_at >= time.time() - 10 for reader in self.readers)
+        if not self.paused and not looked_lately:
+            self.wake()
+            self._settle(25)
+        return {reader.source.name: reader.problem or "ok" for reader in self.readers}

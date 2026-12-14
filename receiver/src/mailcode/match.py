@@ -55,3 +55,23 @@ def match_level(site_host: str, sender_email: str, sender_name: str = "") -> int
         if name in squashed_domain or name in squashed_name:
             return SAME_NAME
     return NO_MATCH
+
+
+def normalize_address(address: str) -> str:
+    """An email address in the one form used for comparing: lower case, and
+    for Gmail without the dots and the "+tag" that Gmail ignores anyway."""
+    address = (address or "").strip().lower()
+    if address.count("@") != 1:
+        return ""
+    local, domain = address.split("@")
+    if domain in ("gmail.com", "googlemail.com"):
+        local = local.split("+", 1)[0].replace(".", "")
+        domain = "gmail.com"
+    return f"{local}@{domain}"
+
+
+def addresses_in(header: str) -> list[str]:
+    """Every address in a To header, normalized."""
+    from email.utils import getaddresses
+
+    return [a for a in (normalize_address(address) for _, address in getaddresses([header or ""])) if a]

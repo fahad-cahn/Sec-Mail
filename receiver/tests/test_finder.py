@@ -35,9 +35,9 @@ class FinderTests(unittest.TestCase):
 
         importlib.reload(mailcode.config)
         self.finder_module = importlib.reload(mailcode.finder)
-        self.finder_module.POLL_SECONDS = 0.05
-        self.finder_module.SHARE_SECONDS = 0.01
-        self.finder_module.FULL_EVERY_SECONDS = 0.2
+        self.finder_module.HOT_SECONDS = 0.02
+        self.finder_module.COLD_SECONDS = 0.2
+        self.finder_module.LOOK_SECONDS = 0.02
         self.finder = self.finder_module.Finder({"accounts": [], "max_age_minutes": 10, "fresh_seconds": 180})
 
     def tearDown(self):
@@ -61,14 +61,26 @@ class FinderTests(unittest.TestCase):
         self.assertEqual(found.message.account, "work")
         self.assertEqual(self.finder._preferred("www.example.com"), "work")
 
-        # Nothing new arrives: while waiting, the remembered mailbox is read
-        # every time and the other one only now and then.
+        # Nothing new arrives: while waiting, the remembered mailbox is looked
+        # at much more often than the other one.
         work.messages, work.reads, home.reads = [], 0, 0
-        time.sleep(0.05)  # let the shared reading of a moment ago run out
-        nothing, _ = self.finder.find("login.example.com", wait=0.6, exclude=set())
+        nothing, _ = self.finder.find("login.example.com", wait=2.2, exclude={found.key})
         self.assertIsNone(nothing)
         self.assertGreater(work.reads, home.reads + 2)
         self.assertGreaterEqual(home.reads, 1)
+
+    def test_a_slow_mailbox_does_not_hold_up_a_fast_one(self):
+        class Slow(CountingSource):
+            def recent(self, since):
+                time.sleep(3)
+                return super().recent(since)
+
+        fast = CountingSource("fast", [code_mail("fast", "noreply@example.com", "482913")])
+        self.finder.sources = [fast, Slow("slow")]
+        started = time.time()
+        found, _ = self.finder.find("example.com", wait=10, exclude=set())
+        self.assertEqual(found.code, "482913")
+        self.assertLess(time.time() - started, 1.0, "the code is handed over without waiting for the slow mailbox")
 
     def test_nothing_is_handed_out_while_paused(self):
         code = self.finder.practice("127.0.0.1")
@@ -78,6 +90,34 @@ class FinderTests(unittest.TestCase):
         self.assertEqual(self.finder.pause(0), 0)
         found, _ = self.finder.find("127.0.0.1", wait=0, exclude=set())
         self.assertEqual(found.code, code)
+
+    def test_two_addresses_on_one_site_each_get_their_own_code(self):
+        from mailcode.match import normalize_address
+
+        first = code_mail("home", "noreply@example.com", "111111")
+        first.to = [normalize_address("Ada.Lovelace+shop@gmail.com")]
+        first.received -= 30
+        second = code_mail("work", "noreply@example.com", "222222")
+        second.to = [normalize_address("ada@outlook.com")]
+        self.finder.sources = [CountingSource("home", [first]), CountingSource("work", [second])]
+
+        ask = lambda to: self.finder.find("example.com", wait=0, exclude=set(), to=to)[0]
+        self.assertEqual(ask("").code, "222222", "without an address: the newest")
+        self.assertEqual(ask("adalovelace@gmail.com").code, "111111", "Gmail ignores dots and +tags")
+        self.assertEqual(ask("ADA@outlook.com").code, "222222")
+        # An address read badly off the page (a masked one) must not hide every code.
+        self.assertEqual(ask("n@gmail.com").code, "222222")
+        # An email that does not say who it is for is never left out.
+        second.to = []
+        self.assertEqual(ask("adalovelace@gmail.com").code, "222222")
+
+    def test_a_connected_mailbox_waits_for_its_own_email(self):
+        other = code_mail("work", "noreply@example.com", "222222")
+        other.to = ["ada@outlook.com"]
+        self.finder.sources = [CountingSource("work", [other])]
+        self.finder.config["accounts"] = [{"name": "home", "type": "gmail", "address": "ada.lovelace@gmail.com"}]
+        found, _ = self.finder.find("example.com", wait=0, exclude=set(), to="ada.lovelace@gmail.com")
+        self.assertIsNone(found, "the other address's code is not taken while this one's email is still on its way")
 
     def test_a_removed_mailbox_is_no_longer_preferred(self):
         self.finder._remember("example.com", "gone")

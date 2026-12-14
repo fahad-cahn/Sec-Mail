@@ -5,6 +5,7 @@ import email.policy
 from email.utils import parseaddr
 
 from mailcode.extract import read_html, text_links
+from mailcode.match import addresses_in
 
 
 def parse_email(raw: bytes) -> dict:
@@ -34,4 +35,5 @@ def parse_email(raw: bytes) -> dict:
         "subject": str(parsed.get("subject", "")),
         "text": text,
         "links": links,
+        "to": addresses_in(str(parsed.get("to", ""))),
     }

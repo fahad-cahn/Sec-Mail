@@ -75,6 +75,8 @@ class ImapSource:
         self._lock = threading.Lock()
         self._connection: imaplib.IMAP4 | None = None
         self._seen: dict[bytes, Message] = {}
+        self._last_uid = 0  # the newest email already seen on this connection
+        self._used_at = 0.0
 
     def _password(self) -> str:
         import json
@@ -90,6 +92,8 @@ class ImapSource:
 
     def _open(self) -> imaplib.IMAP4:
         if self._connection is not None:
+            if time.time() - self._used_at < 25:
+                return self._connection  # used a moment ago: no need to ask whether it is still there
             try:
                 self._connection.noop()
                 return self._connection
@@ -98,6 +102,7 @@ class ImapSource:
         connection = connect(self._host, self._address, self._password())
         connection.select(_all_mail(connection), readonly=True)
         self._connection = connection
+        self._last_uid = 0
         return connection
 
     def recent(self, since: float) -> list[Message]:
@@ -111,33 +116,52 @@ class ImapSource:
 
     def _recent(self, since: float) -> list[Message]:
         connection = self._open()
-        # IMAP can only search by day, so ask for the day and sort the times out here.
-        day = datetime.fromtimestamp(since - 86400, timezone.utc)
-        status, found = connection.uid("SEARCH", None, f"SINCE {day.day}-{_MONTHS[day.month - 1]}-{day.year}")
-        if status != "OK":
-            raise SourceError("the mail server refused the search.")
-        newest = found[0].split()[-12:]
-        messages = []
-        for uid in reversed(newest):
-            message = self._seen.get(uid)
-            if message is None:
+        self._used_at = time.time()
+        if self._last_uid:
+            # Every look after the first only asks for mail that is newer than
+            # the newest one already seen. That is one short question.
+            status, found = connection.uid("SEARCH", None, f"UID {self._last_uid + 1}:*")
+            wanted = [uid for uid in (found[0].split() if status == "OK" else []) if int(uid) > self._last_uid]
+        else:
+            # The first look. IMAP can only search by day, so ask for the day,
+            # then ask when each of the newest ones arrived, and read only the recent ones.
+            day = datetime.fromtimestamp(since - 86400, timezone.utc)
+            status, found = connection.uid("SEARCH", None, f"SINCE {day.day}-{_MONTHS[day.month - 1]}-{day.year}")
+            if status != "OK":
+                raise SourceError("the mail server refused the search.")
+            newest = found[0].split()[-12:]
+            wanted = []
+            if newest:
+                status, parts = connection.uid("FETCH", b",".join(newest), "(INTERNALDATE)")
+                for part in parts if status == "OK" else []:
+                    header = part[0] if isinstance(part, tuple) else part
+                    uid = re.search(rb"UID (\d+)", header or b"")
+                    if uid and _arrived(header) >= since:
+                        wanted.append(uid.group(1))
+                self._last_uid = max(int(uid) for uid in newest)
+        for uid in wanted:
+            if uid not in self._seen:
                 message = self._read(connection, uid)
-                if message is None:
-                    continue
-                self._seen[uid] = message
-            if message.received >= since:
-                messages.append(message)
+                if message is not None:
+                    self._seen[uid] = message
+            self._last_uid = max(self._last_uid, int(uid))
         self._seen = {uid: m for uid, m in self._seen.items() if m.received >= time.time() - 86400}
-        return sorted(messages, key=lambda m: m.received, reverse=True)
+        recent = [m for m in self._seen.values() if m.received >= since]
+        return sorted(recent, key=lambda m: m.received, reverse=True)
 
     def _read(self, connection: imaplib.IMAP4, uid: bytes) -> Message | None:
-        status, parts = connection.uid("FETCH", uid, "(INTERNALDATE BODY.PEEK[])")
+        # Codes are near the top of an email; the first part of a long one is enough.
+        status, parts = connection.uid("FETCH", uid, "(INTERNALDATE BODY.PEEK[]<0.300000>)")
         if status != "OK" or not parts or not isinstance(parts[0], tuple):
             return None
         header, raw = parts[0]
-        arrived = re.search(rb'INTERNALDATE "([^"]+)"', header)
-        try:
-            received = parsedate_to_datetime(arrived.group(1).decode().replace("-", " ", 2)).timestamp()
-        except (AttributeError, TypeError, ValueError):
-            received = time.time()
-        return Message(id=uid.decode(), account=self.name, received=received, **parse_email(raw))
+        return Message(id=uid.decode(), account=self.name, received=_arrived(header), **parse_email(raw))
+
+
+def _arrived(header: bytes) -> float:
+    """When the mail server took the email in, from a FETCH answer."""
+    arrived = re.search(rb'INTERNALDATE "([^"]+)"', header or b"")
+    try:
+        return parsedate_to_datetime(arrived.group(1).decode().replace("-", " ", 2)).timestamp()
+    except (AttributeError, TypeError, ValueError):
+        return time.time()

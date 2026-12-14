@@ -34,6 +34,7 @@ import {
   showBadge,
   trustSender,
   updateIfChanged,
+  warm,
 } from "./lib.js";
 
 // What the page is given, plus a note of it: the practice run is ticked off,
@@ -55,13 +56,13 @@ async function resolve(tab, options) {
   return delivery;
 }
 
-async function decide(tab, { auto, watching = 0, skip = [] }) {
+async function decide(tab, { auto, watching = 0, skip = [], to = "" }) {
   const site = siteOf(tab.url ?? "");
   // A site with its own rule ("never" or "always ask") gets nothing unasked.
   if (auto && (await siteRules())[site]) return { kind: "silent", stop: true };
   let result;
   try {
-    result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip });
+    result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip, to });
   } catch (error) {
     return auto ? { kind: "silent" } : { kind: "none", text: error.message };
   }
@@ -147,12 +148,18 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   const type = message?.type;
 
+  if (type === "mailcode-warm" && sender.tab) {
+    warm();
+    return;
+  }
+
   if (type === "mailcode-grab" && sender.tab) {
     const auto = message.auto === true;
     const options = {
       auto,
       watching: Number(message.watching) || 0,
       skip: Array.isArray(message.skip) ? message.skip.slice(-30).map(String) : [],
+      to: String(message.to ?? "").slice(0, 254), // the address the page says it emailed
     };
     resolve(sender.tab, options).then(reply, (error) =>
       reply({ kind: auto ? "silent" : "none", text: String(error?.message ?? error) }),
