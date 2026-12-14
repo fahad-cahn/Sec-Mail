@@ -1,6 +1,7 @@
 """Gmail, through the Gmail API with read-only permission."""
 
 import base64
+import json
 import threading
 from email.utils import parseaddr
 
@@ -12,6 +13,7 @@ from google.oauth2.credentials import Credentials
 from mailcode import config
 from mailcode.extract import read_html, text_links
 from mailcode.match import addresses_in
+from mailcode.protect import load_secret, save_secret
 from mailcode.sources import Message, SourceError
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -61,7 +63,9 @@ class GmailSource:
             self._creds = None
             raise SourceError("The sign-in is missing. Sign in again.")
         if self._creds is None:
-            self._creds = Credentials.from_authorized_user_file(str(self._file))
+            self._creds = Credentials.from_authorized_user_info(json.loads(load_secret(self._file)))
+            if not self._file.read_text(encoding="utf-8").startswith("protected:"):
+                save_secret(self._file, self._creds.to_json())  # a file from an older version: encrypt it now
         creds = self._creds
         if not creds.valid:
             try:
@@ -71,7 +75,7 @@ class GmailSource:
                 raise SourceError(
                     "The sign-in has expired. Sign in again."
                 ) from error
-            self._file.write_text(creds.to_json(), encoding="utf-8")
+            save_secret(self._file, creds.to_json())
         return creds.token
 
     def _get(self, path: str, token: str, **params) -> dict:

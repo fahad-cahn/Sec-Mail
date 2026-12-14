@@ -357,3 +357,7 @@ export const ISSUES_PAGE = "https://github.com/fahad-cahn/mailcode/issues/new";
 
 // Ask the service to start watching the mailboxes now, ahead of a code being asked for.
 export const warm = () => ask("/v1/ping?warm=1").catch(() => {});
+
+// "Watch all the time": the service keeps an eye on the mailboxes even when no
+// page is waiting, so the icon near the clock can show codes for other programs.
+export const setAlwaysWatch = (on) => ask(`/v1/settings?always_watch=${on ? 1 : 0}`, "POST");

@@ -32,3 +32,18 @@ def protect(text: str) -> str:
 
 def unprotect(saved: str) -> str:
     return _call(ctypes.windll.crypt32.CryptUnprotectData, base64.b64decode(saved)).decode("utf-8")
+
+
+_MARK = "protected:"
+
+
+def save_secret(path, text: str) -> None:
+    """Write a sign-in to disk, encrypted for the current Windows user."""
+    path.write_text(_MARK + protect(text), encoding="utf-8")
+
+
+def load_secret(path) -> str:
+    """Read a sign-in written by save_secret. A file from an older version,
+    saved as plain text, is still read; it is encrypted the next time it is saved."""
+    text = path.read_text(encoding="utf-8")
+    return unprotect(text[len(_MARK):]) if text.startswith(_MARK) else text

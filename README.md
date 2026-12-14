@@ -5,6 +5,10 @@
 A website says "we sent a code to your email". You wait a few seconds. The code
 is in the box. You never open your inbox.
 
+![A pretend shop emails a code and Mailcode types it in](docs/images/demo.gif)
+
+*A pretend shop, recorded for real: nobody touches the code box.*
+
 ![Mailcode showing a code](docs/images/popup.png)
 
 - Works in **Chrome** and **Edge**, on **Windows**.
@@ -67,12 +71,18 @@ Click the Mailcode icon at the top of your browser.
 - **Pause for an hour:** Mailcode rests, then starts again by itself.
 - **Report a problem:** copies a short note you can send to us.
 - **Settings** (the icon at the top right): add or remove email, see your
-  history, pick light or dark.
+  history, pick light or dark, and **Check everything** if something seems off.
+- **Press the button for me** (in the settings): Mailcode also clicks the
+  page's Verify button, so you click nothing at all.
 
 ![The settings](docs/images/settings.png)
 
 There is also a small red Mailcode icon near the clock. Right-click it to
 start, stop or pause Mailcode.
+
+**A code for a program that is not in your browser?** Right-click that icon
+and choose **Copy the newest code**. Mailcode can also show such codes by
+itself: switch on **Show codes for other programs** in the settings.
 
 ## Good to know
 
@@ -90,6 +100,7 @@ extensions page and delete the folder.
 
 ## More
 
+- [What's new](CHANGELOG.md): what changed in each version.
 - [How Mailcode works](docs/HOW-IT-WORKS.md): the details, for the curious.
 - [Security](SECURITY.md): what Mailcode can reach and where things are kept.
 - [Licence](LICENSE): MIT. Free to use and change.

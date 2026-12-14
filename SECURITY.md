@@ -26,16 +26,16 @@ Everything stays on your computer.
 
 | What | Where | Protected how |
 |---|---|---|
-| Mailbox sign-ins (Google, Microsoft) | `receiver/data/` in the Mailcode folder | Files only your Windows account should be able to read |
-| App passwords | `receiver/data/` | Encrypted with Windows' own protection for your Windows account |
+| Mailbox sign-ins (Google, Microsoft) and app passwords | `receiver/data/` in the Mailcode folder | Encrypted with Windows' own protection for your Windows account. Copied to another computer or read by another user, the files are useless |
 | The secret that lets the extension talk to the service | `receiver/data/config.json` and the extension's storage | Never leaves the computer |
 | Codes | In memory only | Never written to disk |
 | Emails | Not kept | Read, searched for a code, and dropped |
 | History (which sites, when) | The extension's storage in your browser | The codes themselves are never saved |
 | The log (`receiver/data/mailcode.log`) | `receiver/data/` | Holds errors only. No codes, no email text, no site names |
 
-Anyone who can use your Windows account can read `receiver/data/`, and with it
-your mail. Do not put the Mailcode folder on a shared drive.
+A program running as you on this computer can still ask Windows to decrypt
+those files, as it could for anything else of yours. Do not put the Mailcode
+folder on a shared drive.
 
 ## How a code is kept away from the wrong page
 
@@ -45,9 +45,14 @@ your mail. Do not put the Mailcode folder on a shared drive.
   the sender. It is shown inside a sealed part of the page that the page's own
   scripts cannot read.
 - A verify or sign-in **link is never opened by itself**. You see where it goes
-  and click.
+  and click. A link from a sender that is not the page's own site is not even
+  offered on the page; it is only in the Mailcode popup, if you go looking.
 - The service only listens on this computer (`127.0.0.1`), asks for a secret
-  on every request, and refuses requests that come from websites.
+  on every request, refuses requests that come from websites, and, once
+  installed, only answers the Mailcode extension itself, not other extensions.
+- **Press the button for me** (off unless you switch it on) only clicks when
+  the code came from the page's own site and there is exactly one button it
+  could be.
 
 ## Known weak points
 
@@ -57,6 +62,19 @@ your mail. Do not put the Mailcode folder on a shared drive.
   you are asked instead.
 - The browser extension is loaded in Developer mode, so the browser does not
   check it the way it checks extensions from a store.
+- **Show codes for other programs** (off unless you switch it on) puts codes in
+  a Windows notice, where anyone looking at your screen can read them, and
+  makes Mailcode look at your mailboxes every 10 seconds all the time.
+- The extension's secret for talking to the service sits in the browser's
+  storage for the extension. Another program running as you could read it.
+
+## What has been checked
+
+The code was gone through once for the usual problems (who may call the
+service, what a web page can make Mailcode do, how links and codes are handed
+over, how sign-ins are stored), and the points above were tightened as a
+result. That is the project checking itself. It is **not** an independent
+security audit, and nobody outside the project has reviewed it.
 
 ## Taking access back
 

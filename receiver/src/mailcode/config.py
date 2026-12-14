@@ -20,6 +20,9 @@ DEFAULTS = {
     # A code younger than this is handed out at once; otherwise the service
     # waits for a newer email first.
     "fresh_seconds": 180,
+    # Keep an eye on the mailboxes all the time (slowly), so a code for a
+    # desktop app can be shown by the icon near the clock. Off unless asked for.
+    "always_watch": False,
     "google_credentials_file": "",
     "outlook_client_id": "",
     "accounts": [],

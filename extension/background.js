@@ -40,13 +40,15 @@ import {
 // What the page is given, plus a note of it: the practice run is ticked off,
 // and everything else goes into the history (never the code itself).
 async function resolve(tab, options) {
+  // A code box in a frame belongs to the frame's site, not to the page around it.
+  const where = options.frameUrl ?? tab.url ?? "";
   const delivery = await decide(tab, options);
   if (["code", "show", "link"].includes(delivery.kind)) {
     if (delivery.account === "practice") {
       if (delivery.kind === "code") await chrome.storage.local.set({ practiced: true });
     } else {
       await record({
-        site: siteOf(tab.url ?? ""),
+        site: siteOf(where),
         sender: delivery.sender,
         kind: delivery.kind === "link" ? "link" : "code",
         how: delivery.kind === "code" ? "filled" : delivery.kind === "show" ? "shown" : "offered",
@@ -56,8 +58,8 @@ async function resolve(tab, options) {
   return delivery;
 }
 
-async function decide(tab, { auto, watching = 0, skip = [], to = "" }) {
-  const site = siteOf(tab.url ?? "");
+async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl }) {
+  const site = siteOf(frameUrl ?? tab.url ?? "");
   // A site with its own rule ("never" or "always ask") gets nothing unasked.
   if (auto && (await siteRules())[site]) return { kind: "silent", stop: true };
   let result;
@@ -98,6 +100,11 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "" }) {
     // Unasked, a link is only offered when its email arrived while the page
     // was waiting. It is never opened without a click.
     if (auto && result.age_seconds > watching + 15) return { kind: "silent", skip: result.key };
+    // And only from the page's own site: an email from anyone else that says
+    // "click to verify" is exactly what a phishing email looks like. Such a
+    // link is still there in the popup, for a user who goes looking for it.
+    const linkTrusted = await isTrusted(site, result);
+    if (auto && !linkTrusted) return { kind: "silent", skip: result.key };
     await chrome.storage.session.set({ [`link:${tab.id}`]: { url: result.link, key: result.key } });
     return {
       kind: "link",
@@ -106,7 +113,7 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "" }) {
       sender: senderDomain(result),
       host,
       verify: result.link_kind === "verify",
-      trusted: await isTrusted(site, result),
+      trusted: linkTrusted,
       text: from,
     };
   }
@@ -116,12 +123,27 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "" }) {
 
 // Talk to the page's content script, putting it there first if the tab was
 // opened before the extension was loaded.
-async function toPage(tabId, message) {
+// Which frame of the tab holds the code field: the page itself (frame 0) unless
+// the field sits in a frame loaded from another address.
+async function fieldFrame(tabId) {
   try {
-    return await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => globalThis.__mailcodeHasField?.() === true,
+    });
+    return frames.find((frame) => frame.result === true)?.frameId ?? 0;
   } catch {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-    return chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+    return 0;
+  }
+}
+
+async function toPage(tabId, message) {
+  const send = async () => chrome.tabs.sendMessage(tabId, message, { frameId: await fieldFrame(tabId) });
+  try {
+    return await send();
+  } catch {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
+    return send();
   }
 }
 
@@ -160,6 +182,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       watching: Number(message.watching) || 0,
       skip: Array.isArray(message.skip) ? message.skip.slice(-30).map(String) : [],
       to: String(message.to ?? "").slice(0, 254), // the address the page says it emailed
+      frameUrl: sender.frameId ? sender.url : undefined,
     };
     resolve(sender.tab, options).then(reply, (error) =>
       reply({ kind: auto ? "silent" : "none", text: String(error?.message ?? error) }),
@@ -193,7 +216,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
   // "Always fill codes from this sender here", clicked in the page notice.
   if (type === "mailcode-trust" && sender.tab) {
-    const site = siteOf(sender.tab.url ?? "");
+    const site = siteOf((sender.frameId ? sender.url : sender.tab.url) ?? "");
     const from = String(message.sender ?? "");
     if (site && /^[a-z0-9.-]+$/.test(from)) trustSender(site, from).then(() => reply(true));
     else reply(false);
@@ -229,7 +252,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // Tabs that were already open have no content script (or a dead one from
   // the version before): put the current one in, so nobody has to reload pages.
   for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
   }
 });
 

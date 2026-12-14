@@ -593,6 +593,21 @@ input[type="text"]:hover, input[type="password"]:hover { border-color: var(--fai
 .done-card strong { color: var(--good); font: 600 17px var(--display-font); }
 .done-card button { margin-top: 8px; }
 
+.facts .tick.bad { background: var(--caution-soft); }
+.facts .tick.bad::after {
+  content: "!";
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  rotate: none;
+  display: grid;
+  place-items: center;
+  color: var(--caution);
+  font: 700 13px var(--display-font);
+}
+
 /* Adding a mailbox */
 dialog {
   width: min(460px, calc(100vw - 32px));

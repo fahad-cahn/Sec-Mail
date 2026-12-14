@@ -119,6 +119,23 @@ class FinderTests(unittest.TestCase):
         found, _ = self.finder.find("example.com", wait=0, exclude=set(), to="ada.lovelace@gmail.com")
         self.assertIsNone(found, "the other address's code is not taken while this one's email is still on its way")
 
+    def test_a_code_no_page_took_is_offered_to_the_tray_icon(self):
+        mail = code_mail("home", "noreply@game.example", "909090")
+        mail.received -= 10
+        self.finder.sources = [CountingSource("home", [mail])]
+        self.finder.wake()
+        self.finder._settle(2)
+        self.assertEqual(self.finder.unseen().code, "909090")
+        # Once a browser page has been given it, the tray icon keeps quiet about it.
+        self.finder.find("game.example", wait=0, exclude=set())
+        self.assertIsNone(self.finder.unseen())
+
+    def test_a_brand_new_code_waits_a_moment_for_the_browser(self):
+        self.finder.sources = [CountingSource("home", [code_mail("home", "noreply@game.example", "909090")])]
+        self.finder.wake()
+        self.finder._settle(2)
+        self.assertIsNone(self.finder.unseen())
+
     def test_a_removed_mailbox_is_no_longer_preferred(self):
         self.finder._remember("example.com", "gone")
         self.assertIsNone(self.finder._preferred("example.com"))

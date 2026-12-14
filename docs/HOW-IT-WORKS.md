@@ -56,11 +56,13 @@ Your own Azure app can be used the same way with
 
 ## Safety
 
-- The service listens on `127.0.0.1` only, needs a secret token on every request, and refuses requests that come from web pages.
+- The service listens on `127.0.0.1` only, needs a secret token on every request, and refuses requests that come from web pages. Once installed it also refuses every browser extension except Mailcode's own.
 - A code is **filled in** only when the email's sender is on the same domain as the page, or is a sender you trusted for that site. Otherwise it is only shown, with a warning that names the sender, so a look-alike page is not handed a real code.
 - The extension runs on every page so it can spot code boxes. It only looks at the page's input fields. Its own button and card sit in a sealed part of the page that the page's scripts cannot read, so a code that is shown but not filled in stays out of the page's reach.
-- Mailbox access is read-only for the Google and Microsoft sign-ins (`gmail.readonly`, `Mail.Read`). A mailbox added with an app password is opened read-only too, but the password itself would allow more, so it is saved encrypted with Windows' own protection for your user account.
-- Everything private is in `receiver/data/` (never uploaded): the token and the mailbox sign-ins. Anyone who can use your Windows account can read your mail through that folder, so keep it on your own computer.
+- Mailbox access is read-only for the Google and Microsoft sign-ins (`gmail.readonly`, `Mail.Read`). A mailbox added with an app password is opened read-only too, but the password itself would allow more, so it is saved encrypted with Windows' own protection for your user account. The Google and Microsoft sign-ins are saved the same way.
+- Everything private is in `receiver/data/` (never uploaded): the token and the mailbox sign-ins. A program running as you can still have Windows decrypt them, so keep the folder on your own computer.
+- A verify link is never opened by itself, and one from a sender that is not the page's own site (or a sender you trusted) is only offered when you ask for it.
+- **Press the button for me** is off unless you switch it on. It clicks only after a code from the page's own site was filled in, only a button whose words mean verify or continue, and only when there is exactly one such button; never Resend, Cancel or Back.
 - Problems are written to `receiver/data/mailcode.log`; codes, email text and site names are never logged.
 - To take access back: remove the mailbox in the settings. For Outlook also Microsoft account → Privacy → Apps and services; for Gmail delete the app password in your Google account.
 
@@ -68,7 +70,8 @@ Your own Azure app can be used the same way with
 
 - Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown and you copy it by hand.
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
-- Code boxes inside embedded frames (a sign-in box loaded from another address) are not detected.
+- A code box inside an embedded frame is filled when the email comes from the frame's own site. In a frame Mailcode needs a real code box; it does not go by the page's wording there.
+- **Show codes for other programs** needs the icon near the clock to be running, and makes Mailcode look at your mailboxes every 10 seconds all day instead of only when a page asks.
 - Windows only; Chrome and Edge only.
 
 ## Staying up to date
@@ -99,7 +102,10 @@ Node.js, run on a separate invisible desktop so no windows appear, and do not
 touch your own Mailcode service or mailboxes:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1           # everything, about 7 minutes
+powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1           # everything, about 3 minutes
 powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1 update    # the extension updating itself
 powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1 shots     # dark-mode screenshots
+powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1 demo      # records the README clip; then: python scripts\make_demo.py
 ```
+
+The service tests also run on GitHub after every change (`.github/workflows/tests.yml`).

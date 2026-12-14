@@ -10,6 +10,7 @@ import requests
 from mailcode import config
 from mailcode.extract import read_html, text_links
 from mailcode.match import normalize_address
+from mailcode.protect import load_secret, save_secret
 from mailcode.sources import Message, SourceError
 
 SCOPES = ["Mail.Read"]
@@ -42,12 +43,12 @@ class OutlookSource:
         if self._token and time.time() < self._token_until:
             return self._token
         cache = msal.SerializableTokenCache()
-        cache.deserialize(self._file.read_text(encoding="utf-8"))
+        cache.deserialize(load_secret(self._file))
         app = msal.PublicClientApplication(self._client_id, authority=AUTHORITY, token_cache=cache)
         accounts = app.get_accounts()
         result = app.acquire_token_silent(SCOPES, account=accounts[0]) if accounts else None
         if cache.has_state_changed:
-            self._file.write_text(cache.serialize(), encoding="utf-8")
+            save_secret(self._file, cache.serialize())
         if not result or "access_token" not in result:
             raise SourceError("The sign-in has expired. Sign in again.")
         self._token = result["access_token"]

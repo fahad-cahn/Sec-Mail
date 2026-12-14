@@ -12,6 +12,7 @@ import {
   newerVersion,
   clock,
   pause,
+  setAlwaysWatch,
   setSiteRule,
   siteRules,
   helper,
@@ -207,6 +208,8 @@ async function check() {
         ? `Watching ${count} ${count === 1 ? "mailbox" : "mailboxes"} for sign-in codes.`
         : `${working} of ${count} mailboxes connected.`;
     pausedUntil = status.paused_until || 0;
+    $("alwaysWatch").checked = Boolean(status.always_watch);
+    $("alwaysWatch").disabled = false;
     if (pausedUntil) showState("stopped", "Mailcode is paused", `It starts again by itself at ${clock(pausedUntil)}.`);
     else showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
     showMailboxes(status);
@@ -361,7 +364,7 @@ $("reveal").addEventListener("click", () => {
 // ---- Sign-in pages ---------------------------------------------------------------
 
 // The switches save as soon as they are flipped.
-for (const name of ["pageButton", "autoFill"]) {
+for (const name of ["pageButton", "autoFill", "autoSubmit"]) {
   $(name).addEventListener("change", async () => {
     await chrome.storage.local.set({ [name]: $(name).checked });
     $("tileAuto").textContent = $("autoFill").checked ? "On" : "Off";
@@ -413,6 +416,104 @@ $("changeShortcut").addEventListener("click", () => chrome.tabs.create({ url: "c
 window.addEventListener("focus", () => {
   showShortcut();
   if (!$("addDialog").open) check();
+});
+
+// ---- Codes outside the browser, and "Check everything" --------------------------------
+
+$("alwaysWatch").addEventListener("change", async () => {
+  try {
+    const answer = await setAlwaysWatch($("alwaysWatch").checked);
+    $("alwaysWatch").checked = answer.always_watch;
+    toast(answer.always_watch ? "Codes for other programs will be shown" : "Saved");
+  } catch (error) {
+    $("alwaysWatch").checked = !$("alwaysWatch").checked;
+    toast(error.message);
+  }
+});
+
+// One line of the check: a tick or a warning, what was looked at, and what to do about it.
+function checkLine(good, title, text) {
+  const row = element("li");
+  row.append(element("span", good ? "tick" : "tick bad"));
+  const words = element("div", "setting");
+  words.append(element("strong", "", title), element("span", "muted", text));
+  row.append(words);
+  return row;
+}
+
+$("checkAll").addEventListener("click", async () => {
+  $("checkAll").disabled = true;
+  $("checkResults").hidden = false;
+  $("checkResults").replaceChildren(checkLine(true, "Checking…", "This takes a few seconds."));
+  const lines = [];
+
+  const info = await helper({ cmd: "info" });
+  lines.push(
+    info
+      ? checkLine(true, "Mailcode is installed on this computer", "The extension can find and start it by itself.")
+      : checkLine(false, "The installer has not been run", "Double-click Install.cmd in the Mailcode folder. Until then Mailcode cannot start itself."),
+  );
+
+  let status = null;
+  try {
+    status = await getStatus();
+    lines.push(
+      status.paused_until
+        ? checkLine(false, "Mailcode is paused", `It starts again at ${clock(status.paused_until)}. Use Resume on the Overview to start it now.`)
+        : checkLine(true, "The service is running", "It is reading your mailboxes when a page asks for a code."),
+    );
+  } catch (error) {
+    lines.push(checkLine(false, "The service is not running", `${error.message} Use Start on the Overview.`));
+  }
+
+  if (status) {
+    const boxes = Object.entries(status.accounts);
+    if (!boxes.length) {
+      lines.push(checkLine(false, "No mailbox is added", 'Open Mailboxes and click "Add mailbox".'));
+    }
+    for (const [name, state] of boxes) {
+      const address = status.addresses?.[name] || name;
+      lines.push(
+        state === "ok"
+          ? checkLine(true, `${address} can be read`, "Codes sent to this mailbox will be found.")
+          : checkLine(false, `${address} cannot be read`, `${state} Open Mailboxes and click "Sign in again".`),
+      );
+    }
+  }
+
+  if (info) {
+    lines.push(
+      info.autostart
+        ? checkLine(true, "Mailcode starts with Windows", "It is ready after every restart.")
+        : checkLine(false, "Mailcode does not start with Windows", "Switch on Start with Windows above, or you will have to start it by hand."),
+    );
+  }
+
+  const stored = await chrome.storage.local.get({ autoFill: true });
+  lines.push(
+    stored.autoFill
+      ? checkLine(true, "Codes are filled in automatically", "Pages that ask for a code get it without a click.")
+      : checkLine(false, "Automatic filling is switched off", "Codes only come when you click the Mailcode button or icon. Switch it on under Sign-in pages."),
+  );
+
+  const keys = (await chrome.commands.getAll()).find((command) => command.name === "grab-code")?.shortcut;
+  lines.push(
+    keys
+      ? checkLine(true, `The shortcut is ${keys}`, "It gets the code on the page you are on.")
+      : checkLine(false, "No keyboard shortcut is set", "Another extension uses the keys. Choose your own under Sign-in pages."),
+  );
+
+  const version = await newerVersion();
+  lines.push(
+    version
+      ? checkLine(false, `Version ${version} is available`, "Download it from GitHub and run Install.cmd again.")
+      : checkLine(true, `Mailcode ${chrome.runtime.getManifest().version} is the newest version known`, "Nothing to update."),
+  );
+
+  $("checkResults").replaceChildren(...lines);
+  $("checkAll").disabled = false;
+  const problems = lines.filter((line) => line.querySelector(".bad")).length;
+  toast(problems ? `${problems} ${problems === 1 ? "thing needs" : "things need"} attention` : "Everything is working");
 });
 
 // ---- Sites with their own rule -----------------------------------------------------
@@ -526,6 +627,7 @@ showUpdate();
 showSiteRules();
 checkForUpdate().then(showUpdate);
 $("pageButton").checked = settings.pageButton;
+$("autoSubmit").checked = (await chrome.storage.local.get({ autoSubmit: false })).autoSubmit;
 $("autoFill").checked = settings.autoFill;
 $("tileAuto").textContent = settings.autoFill ? "On" : "Off";
 $("version").textContent = `Version ${chrome.runtime.getManifest().version}`;

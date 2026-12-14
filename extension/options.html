@@ -156,6 +156,16 @@
             <input type="checkbox" id="autoFill" class="toggle" />
           </li>
           <li>
+            <label class="setting" for="autoSubmit">
+              <strong>Press the button for me</strong>
+              <span class="muted">
+                After filling in a code, also click the page's Verify or Continue button, so signing
+                in takes no clicks. Only when there is exactly one button it could be.
+              </span>
+            </label>
+            <input type="checkbox" id="autoSubmit" class="toggle" />
+          </li>
+          <li>
             <label class="setting" for="pageButton">
               <strong>Show the Mailcode button next to code fields</strong>
               <span class="muted">Click it to get the code when nothing was filled in by itself.</span>
@@ -227,6 +237,37 @@
             </div>
           </li>
         </ul>
+
+        <div class="group">
+          <h2 class="group-title">Outside the browser</h2>
+          <ul class="rows">
+            <li>
+              <label class="setting" for="alwaysWatch">
+                <strong>Show codes for other programs</strong>
+                <span class="muted">
+                  When a desktop program or game emails you a code, the Mailcode icon near the clock
+                  shows it in a Windows notice; click the notice to copy it. Mailcode then looks at
+                  your mailboxes every 10 seconds all the time, not only while a page is waiting.
+                </span>
+              </label>
+              <input type="checkbox" id="alwaysWatch" class="toggle" />
+            </li>
+          </ul>
+        </div>
+
+        <div class="group">
+          <h2 class="group-title">Is everything working?</h2>
+          <ul class="rows">
+            <li>
+              <div class="setting">
+                <strong>Check everything</strong>
+                <span class="muted">Looks at each part of Mailcode and says in plain words what, if anything, needs fixing.</span>
+              </div>
+              <button id="checkAll" class="quiet">Check now</button>
+            </li>
+          </ul>
+          <ul id="checkResults" class="rows facts" hidden></ul>
+        </div>
 
         <div class="group">
           <h2 class="group-title">Appearance and updates</h2>

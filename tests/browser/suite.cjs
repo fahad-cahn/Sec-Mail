@@ -37,6 +37,13 @@ const PAGES = {
   "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
     <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
     <input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
+  "/outer": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;margin:40px">
+    <h2>A shop that signs you in through another company</h2>
+    <iframe src="http://localhost:8765/" style="width:520px;height:300px;border:1px solid #999"></iframe></body>`,
+  "/submit": shell(`<form onsubmit="window.sent = (window.sent || 0) + 1; return false">
+    <input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px;width:220px">
+    <button type="submit">Verify email</button>
+    <button type="button" onclick="window.resent = true">Resend code</button></form>`),
   "/promo": shell(`<form><label>Promo code <input id="one" name="promo_code"></label></form>`),
 };
 
@@ -227,6 +234,18 @@ const only = (...names) => {
 
     await tab("advanced");
     check("settings: without the helper, Advanced says how to finish the setup", await options.isVisible("#helperMissing"));
+    const ping = () => fetch("http://127.0.0.1:8399/v1/ping", { headers: { Authorization: "Bearer demo-token" } }).then((r) => r.json());
+    await options.click("#alwaysWatch");
+    for (let i = 0; i < 20 && !(await ping()).always_watch; i++) await sleep(200);
+    check("settings: 'Show codes for other programs' switches always-on watching on in the service", (await ping()).always_watch === true);
+    await options.click("#alwaysWatch");
+    for (let i = 0; i < 20 && (await ping()).always_watch; i++) await sleep(200);
+    check("and off again", (await ping()).always_watch === false);
+    await options.click("#checkAll");
+    for (let i = 0; i < 40 && (await options.locator("#checkResults li").count()) < 4; i++) await sleep(300);
+    const findings = (await options.innerText("#checkResults")).split("\n").filter(Boolean).join(" | ");
+    check("settings: Check everything reports each part in plain words", findings.includes("The service is running") && findings.includes("can be read") && findings.includes("The installer has not been run") && findings.includes("shortcut"), findings.slice(0, 220));
+    await options.screenshot({ path: path.join(SHOTS, "options-check.png"), fullPage: true });
     await options.click('#theme button[data-theme-choice="dark"]');
     await sleep(300);
     check("settings: choosing Dark turns the page dark", (await options.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await options.getAttribute('#theme button[data-theme-choice="dark"]', "aria-checked")) === "true");
@@ -389,6 +408,41 @@ const only = (...names) => {
     page = await open("http://localhost:8765/");
     check("a page that names no address still gets the newest code", await filledWith(page, "640915"), await page.inputValue("#one"));
     await page.close();
+
+    // --- A code box inside a frame from another address
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://127.0.0.1:8765/outer");
+    let inFrame = "";
+    for (let i = 0; i < 50 && inFrame !== "640915"; i++) {
+      await sleep(300);
+      const frame = page.frames().find((f) => f.url().startsWith("http://localhost:8765"));
+      inFrame = frame ? await frame.inputValue("#one").catch(() => "") : "";
+    }
+    check("a code box inside a frame is filled, judged by the frame's own site", inFrame === "640915", inFrame);
+    await page.screenshot({ path: path.join(SHOTS, "frame.png") });
+    await page.close();
+
+    // --- Press the button for me
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/submit");
+    check("the code is filled in", await filledWith(page, "640915"));
+    await sleep(1500);
+    check("without the setting, the page's button is left alone", (await page.evaluate(() => window.sent || 0)) === 0);
+    await page.close();
+    await set({ autoSubmit: true });
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/submit");
+    await filledWith(page, "640915");
+    for (let i = 0; i < 20 && !(await page.evaluate(() => window.sent)); i++) await sleep(200);
+    check("with the setting, Verify is pressed once and Resend is not", (await page.evaluate(() => window.sent)) === 1 && !(await page.evaluate(() => window.resent)));
+    await page.close();
+    await set({ autoSubmit: false });
 
     // --- A site with its own rule
     const pageStatus = (address) =>

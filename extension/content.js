@@ -4,7 +4,11 @@
 // never talks to the mail service itself.
 
 (() => {
-  if (window.top !== window) return;
+  // Some sites put their sign-in box in a frame loaded from another address.
+  // Mailcode works inside such a frame too, but not in the tiny frames pages
+  // use for adverts and tracking.
+  const inFrame = window.top !== window;
+  if (inFrame && (window.innerWidth < 200 || window.innerHeight < 60)) return;
   // When the extension is reloaded, the copy of this script already in the
   // page loses its connection, and a new copy is put in. Each copy carries its
   // own mark; a copy that no longer holds the mark, or has lost its
@@ -215,6 +219,33 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  // ---- "Press the button for me" ---------------------------------------------------
+  // After a code is filled in, click the page's own Verify / Continue button,
+  // if the user switched that on and there is exactly one button it could be.
+
+  const PRESS = /verify|continue|confirm|sign.?in|log.?in|submit|next|done|weiter|bestätigen|anmelden|absenden/i;
+  const DONT_PRESS = /resend|send again|send a new|new code|another|different|back|cancel|change|help|skip|erneut|zurück|abbrechen/i;
+  let lastFilled = null; // the field the last code went into
+
+  function pressButton(field) {
+    let scope = field.form;
+    for (let el = field.parentElement, level = 0; !scope && el && level < 6; el = el.parentElement, level++) {
+      if (el.querySelector('button, input[type="submit"], [role="button"]')) scope = el;
+    }
+    if (!scope) return false;
+    const label = (button) =>
+      `${button.innerText ?? ""} ${button.value ?? ""} ${button.getAttribute("aria-label") ?? ""}`.trim();
+    const buttons = [...scope.querySelectorAll('button, input[type="submit"], [role="button"]')].filter(
+      (button) => visible(button) && !button.disabled && button.getAttribute("aria-disabled") !== "true",
+    );
+    const wanted = buttons.filter(
+      (button) => !DONT_PRESS.test(label(button)) && (button.type === "submit" || PRESS.test(label(button))),
+    );
+    if (wanted.length !== 1) return false; // none, or not sure which: leave it to the user
+    wanted[0].click();
+    return true;
+  }
+
   function fillCode(code) {
     let target = findField();
     if (!target) {
@@ -223,6 +254,7 @@
       if (usable(focused) && focused.type !== "password") target = { field: focused };
     }
     if (!target) return false;
+    lastFilled = target.field;
     if (target.boxes) {
       if (target.boxes.length !== code.length) return false;
       target.boxes.forEach((box, i) => setValue(box, code[i]));
@@ -389,7 +421,7 @@
 
   // ---- The button next to the field -------------------------------------------
 
-  let settings = { token: "", pageButton: true, autoFill: true, siteRules: {} };
+  let settings = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {} };
   let anchor = null; // the element the button sits beside
   let busy = false; // a request the user asked for is running
   let watching = false; // a background wait for the email is running
@@ -469,7 +501,7 @@
     if (found && !watched.has(found.field) && isEmpty(found)) {
       watched.add(found.field);
       watch();
-    } else if (!found && !wordingWatched.has(location.href) && pageAsksForCode()) {
+    } else if (!inFrame && !found && !wordingWatched.has(location.href) && pageAsksForCode()) {
       wordingWatched.add(location.href);
       watch();
     }
@@ -492,6 +524,10 @@
 
     if (delivery.kind === "code") {
       const filled = fillCode(delivery.code);
+      if (filled && settings.autoSubmit) {
+        // A moment later, so the page has taken the code in (and spread it over its boxes).
+        setTimeout(() => lastFilled?.isConnected && pressButton(lastFilled), 600);
+      }
       if (filled) {
         // The code is in the field for all to see; the tick on the button is notice enough.
         hideCard();
@@ -693,7 +729,9 @@
 
   // ---- Start ------------------------------------------------------------------
 
-  const wanted = { token: "", pageButton: true, autoFill: true, siteRules: {} };
+  const wanted = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {} };
+  // For the background worker, which asks each frame of a page whether the code field is in it.
+  globalThis.__mailcodeHasField = () => Boolean(findField());
   chrome.storage.local.get(wanted).then((saved) => {
     settings = saved;
     look();

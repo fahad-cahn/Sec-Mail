@@ -58,6 +58,7 @@ def _answering(handle):
 class Handler(BaseHTTPRequestHandler):
     finder: Finder
     signins: SignIns
+    extension: str = ""  # the one extension allowed to call, e.g. "chrome-extension://abc…"; "" before installing
     token: str
     port: int
 
@@ -87,6 +88,11 @@ class Handler(BaseHTTPRequestHandler):
             return False
         origin = self.headers.get("Origin")
         if origin and not origin.startswith(EXTENSION_ORIGINS):
+            self._send(403, {"error": "forbidden"})
+            return False
+        # Once installed, only the Mailcode extension itself is listened to,
+        # not any other extension that might have got hold of the token.
+        if origin and self.extension and origin != self.extension:
             self._send(403, {"error": "forbidden"})
             return False
         sent = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -139,7 +145,17 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 minutes = 60
             self._send(200, {"paused_until": self.finder.pause(minutes)})
+        elif url.path == "/v1/settings":
+            # Settings that live with the service, not with the browser.
+            wanted = parse_qs(url.query).get("always_watch", [""])[0]
+            if wanted in ("0", "1"):
+                self.finder.config["always_watch"] = wanted == "1"
+                settings.save(self.finder.config)
+            self._send(200, {"always_watch": bool(self.finder.config.get("always_watch"))})
         elif url.path == "/v1/shutdown":
+            # Leave a note that this stop was asked for, so the icon near the
+            # clock does not take it for a crash and start the service again.
+            (settings.DATA_DIR / "stopped").write_text("stopped on purpose", encoding="utf-8")
             self._send(200, {"stopping": True})
             log.info("Stopped from the settings page.")
             threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -208,7 +224,17 @@ class Handler(BaseHTTPRequestHandler):
             # code is asked for.
             if query.get("warm"):
                 self.finder.wake(45)
-            self._send(200, {"paused_until": self.finder.paused_until if self.finder.paused else 0})
+            self._send(
+                200,
+                {
+                    "paused_until": self.finder.paused_until if self.finder.paused else 0,
+                    "always_watch": bool(self.finder.config.get("always_watch")),
+                },
+            )
+        elif url.path == "/v1/unseen":
+            # For the icon near the clock: a fresh code no browser page took.
+            found = self.finder.unseen()
+            self._send(200, {"item": self._describe(found) if found else None})
         elif url.path == "/v1/status":
             config = self.finder.config
             self._send(
@@ -224,6 +250,7 @@ class Handler(BaseHTTPRequestHandler):
                         "outlook": bool(settings.outlook_client_id(config)),
                     },
                     "signin": self.signins.state,
+                    "always_watch": bool(config.get("always_watch")),
                     "paused_until": self.finder.paused_until if self.finder.paused else 0,
                 },
             )
@@ -284,6 +311,12 @@ def make_server(config: dict) -> ThreadingHTTPServer:
     Handler.finder = Finder(config)
     Handler.signins = SignIns(config, on_change=Handler.finder.reload)
     Handler.token = config["token"]
+    try:
+        # install.ps1 writes down which extension the helper may talk to; hold the service to the same one.
+        registered = json.loads((settings.DATA_DIR / "native" / "com.mailcode.host.json").read_text(encoding="utf-8-sig"))
+        Handler.extension = registered["allowed_origins"][0].rstrip("/")
+    except (OSError, ValueError, KeyError, IndexError):
+        Handler.extension = ""
     Handler.port = config["port"]
     return Server(("127.0.0.1", config["port"]), Handler)
 
@@ -310,6 +343,16 @@ def main() -> None:
         log.info("Not started: port %s is already in use.", config["port"])
         _say(f"Mailcode seems to be running already (port {config['port']} is in use).")
         return
+    (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # running again: forget the note of a stop asked for
+
+    def keep_watching():
+        # "Watch all the time": keep the readers going, at their slow pace, while nobody is waiting.
+        while True:
+            if Handler.finder.config.get("always_watch"):
+                Handler.finder.wake(30, waiting=False)
+            time.sleep(15)
+
+    threading.Thread(target=keep_watching, daemon=True).start()
     names = ", ".join(a["name"] for a in config["accounts"]) or "none yet (run mailcode.signin)"
     log.info("Started on port %s with mailboxes: %s", config["port"], names)
     _say(f"Mailcode is running on http://127.0.0.1:{config['port']}")

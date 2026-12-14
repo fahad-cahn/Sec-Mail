@@ -12,6 +12,7 @@ import threading
 import requests
 
 from mailcode import config as settings
+from mailcode.protect import load_secret, save_secret
 
 log = logging.getLogger("mailcode")
 SIGN_IN_SECONDS = 300  # an abandoned sign-in gives up after this long
@@ -97,7 +98,7 @@ def add(kind: str, config: dict, name: str | None = None) -> dict:
     if not name:
         name = existing["name"] if existing else _name_for(address, {a["name"] for a in config["accounts"]})
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    settings.token_file(kind, name).write_text(saved, encoding="utf-8")
+    save_secret(settings.token_file(kind, name), saved)
     entry = {"name": name, "type": kind, "address": address}
     config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
     settings.save(config)
@@ -158,7 +159,7 @@ def _revoke_google(file) -> None:
     import json
 
     try:
-        token = json.loads(file.read_text(encoding="utf-8")).get("refresh_token")
+        token = json.loads(load_secret(file)).get("refresh_token")
         if token:
             requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
     except Exception:

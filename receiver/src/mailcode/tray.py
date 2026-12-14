@@ -1,8 +1,13 @@
 """The Mailcode icon near the clock.
 
-A small program of its own: it shows whether the service is running and
-offers Start, Stop and Settings from a right-click menu. It starts the service
-when it starts, so "start with Windows" launches this.
+A small program of its own. It shows whether the service is running and offers
+Start, Stop, Pause and Settings from a right-click menu. It starts the service
+when it starts (so "start with Windows" launches this), and starts it again if
+it ever stops without being asked to.
+
+It also brings codes to programs outside the browser: "Copy the newest code"
+in the menu, and, when "watch all the time" is switched on in the settings, a
+Windows notice whenever a code arrives that no browser page took.
 
     pythonw -m mailcode.tray
 
@@ -10,9 +15,12 @@ It talks to Windows directly (no extra library), which is why it is long.
 """
 
 import ctypes
+import json
+import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from ctypes import wintypes
@@ -30,15 +38,18 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
-WM_DESTROY, WM_COMMAND, WM_TIMER, WM_APP = 0x0002, 0x0111, 0x0113, 0x8000
+WM_DESTROY, WM_TIMER, WM_APP = 0x0002, 0x0113, 0x8000
 WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
+NOTICE_CLICKED = 0x0405  # the user clicked the notice
 TRAY_MESSAGE = WM_APP + 1
+NEWEST_READY = WM_APP + 2  # "Copy the newest code" has its answer
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
-NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
+NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 1, 2, 4, 0x10
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x0002, 0x0100
 IMAGE_ICON, LR_LOADFROMFILE, LR_DEFAULTSIZE = 1, 0x0010, 0x0040
-START_STOP, OPEN_SETTINGS, QUIT, PAUSE = 1, 2, 3, 4
+CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
+START_STOP, OPEN_SETTINGS, QUIT, PAUSE, NEWEST = 1, 2, 3, 4, 5
 
 
 class WNDCLASS(ctypes.Structure):
@@ -88,11 +99,37 @@ user32.RegisterWindowMessageW.restype = wintypes.UINT
 user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
 user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
 user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+user32.OpenClipboard.argtypes = [wintypes.HWND]
+user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+user32.SetClipboardData.restype = wintypes.HANDLE
 shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
 kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+kernel32.GlobalLock.restype = wintypes.LPVOID
+kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+
+
+def copy_text(text: str) -> bool:
+    """Put `text` on the clipboard."""
+    data = text.encode("utf-16-le") + b"\x00\x00"
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        block = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        target = kernel32.GlobalLock(block)
+        if not target:
+            return False
+        ctypes.memmove(target, data, len(data))
+        kernel32.GlobalUnlock(block)
+        return bool(user32.SetClipboardData(CF_UNICODETEXT, block))
+    finally:
+        user32.CloseClipboard()
 
 
 # ---- The service ------------------------------------------------------------------
@@ -116,49 +153,29 @@ def start_service(port: int) -> None:
     )
 
 
-def stop_service(config: dict) -> None:
+def ask(config: dict, path: str, method: str = "GET", timeout: float = 5) -> dict:
+    """One question to the service. Answers {} when it cannot be reached."""
     request = urllib.request.Request(
-        f"http://127.0.0.1:{config['port']}/v1/shutdown",
-        method="POST",
-        headers={"Authorization": f"Bearer {config['token']}"},
+        f"http://127.0.0.1:{config['port']}{path}", method=method, headers={"Authorization": f"Bearer {config['token']}"}
     )
     try:
-        urllib.request.urlopen(request, timeout=5).close()
-    except OSError:
-        pass
-
-
-def paused_until(config: dict) -> float:
-    """When the current pause ends, or 0 when Mailcode is not paused (or not running)."""
-    import json
-
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{config['port']}/v1/ping", headers={"Authorization": f"Bearer {config['token']}"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=3) as answer:
-            return float(json.load(answer).get("paused_until") or 0)
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            return json.load(answer)
     except (OSError, ValueError):
-        return 0.0
+        return {}
 
 
-def pause(config: dict, minutes: int) -> None:
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{config['port']}/v1/pause?minutes={minutes}",
-        method="POST",
-        headers={"Authorization": f"Bearer {config['token']}"},
-    )
-    try:
-        urllib.request.urlopen(request, timeout=5).close()
-    except OSError:
-        pass
+def stopped_on_purpose() -> bool:
+    """Did someone ask for the service to stop (as opposed to it having crashed)?"""
+    return (settings.DATA_DIR / "stopped").exists()
+
+
+def sender_of(item: dict) -> str:
+    return item.get("sender_name") or item.get("sender_email", "").split("@")[-1] or "an email"
 
 
 def open_settings() -> None:
     """Open the extension's settings page in the browser it is installed in."""
-    import json
-    import os
-
     try:
         manifest = json.loads((settings.DATA_DIR / "native" / "com.mailcode.host.json").read_text(encoding="utf-8-sig"))
         page = manifest["allowed_origins"][0] + "options.html"
@@ -182,6 +199,12 @@ class Tray:
     def __init__(self):
         self.config = settings.load()
         self.is_running = False
+        self.was_running = False
+        self.restarted_at = 0.0
+        self.noticed: set[str] = set()  # codes already shown in a notice
+        self.notice_code = ""  # what a click on the current notice copies
+        self.newest: dict | None = None  # the answer to "Copy the newest code", handed over by its thread
+        self.ticks = 0
         self._procedure = WNDPROC(self._on_message)  # kept, or Windows would call into freed memory
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
 
@@ -213,16 +236,61 @@ class Tray:
         self.is_running = running(self.config["port"])
         return bool(shell32.Shell_NotifyIconW(action, ctypes.byref(self._data())))
 
+    def notice(self, title: str, text: str, code: str = "") -> None:
+        """A Windows notice from the icon. Clicking it copies `code`, when there is one."""
+        self.notice_code = code
+        data = self._data()
+        data.uFlags |= NIF_INFO
+        data.szInfoTitle = title[:63]
+        data.szInfo = text[:255]
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))
+
+    def _tick(self) -> None:
+        """Every three seconds: keep the tooltip true, bring a crashed service
+        back, and show a code that arrived for a program outside the browser."""
+        self._show(NIM_MODIFY)
+        self.ticks += 1
+        if self.is_running:
+            self.was_running = True
+            if self.ticks % 10 == 0:
+                self.config = settings.load()  # "watch all the time" may have been switched on or off
+            if self.config.get("always_watch"):
+                item = ask(self.config, "/v1/unseen", timeout=2).get("item")
+                if item and item["key"] not in self.noticed:
+                    self.noticed.add(item["key"])
+                    self.notice(f"Code {item['code']}", f"From {sender_of(item)}. Click to copy it.", item["code"])
+        elif self.was_running and not stopped_on_purpose() and time.time() - self.restarted_at > 30:
+            # It was running and nobody asked it to stop: it crashed. Bring it back.
+            self.restarted_at = time.time()
+            start_service(self.config["port"])
+
+    def _fetch_newest(self) -> None:
+        # Runs on a thread of its own: waiting for an email must not freeze the icon.
+        self.newest = ask(self.config, "/v1/code?site=&wait=45", timeout=60)
+        user32.PostMessageW(self.window, NEWEST_READY, 0, 0)
+
+    def _newest_ready(self) -> None:
+        item = self.newest or {}
+        if item.get("code"):
+            self.noticed.add(item.get("key", ""))
+            copied = copy_text(item["code"])
+            self.notice(f"Code {item['code']}" + (" copied" if copied else ""), f"From {sender_of(item)}.", item["code"])
+        elif item.get("paused_until"):
+            self.notice("Mailcode is paused", "Resume it from this menu first.")
+        else:
+            self.notice("No new code", "No email with a code arrived in the last few minutes.")
+
     def _menu(self) -> None:
-        until = paused_until(self.config) if self.is_running else 0.0
+        paused = float(ask(self.config, "/v1/ping", timeout=3).get("paused_until") or 0) if self.is_running else 0.0
         state = "Mailcode is stopped"
         if self.is_running:
-            state = f"Paused until {time.strftime('%H:%M', time.localtime(until))}" if until else "Mailcode is running"
+            state = f"Paused until {time.strftime('%H:%M', time.localtime(paused))}" if paused else "Mailcode is running"
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state)
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         if self.is_running:
-            user32.AppendMenuW(menu, MF_STRING, PAUSE, "Resume" if until else "Pause for an hour")
+            user32.AppendMenuW(menu, MF_STRING, NEWEST, "Copy the newest code")
+            user32.AppendMenuW(menu, MF_STRING, PAUSE, "Resume" if paused else "Pause for an hour")
         user32.AppendMenuW(menu, MF_STRING, START_STOP, "Stop" if self.is_running else "Start")
         user32.AppendMenuW(menu, MF_STRING, OPEN_SETTINGS, "Settings")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
@@ -234,13 +302,18 @@ class Tray:
         user32.DestroyMenu(menu)
         if choice == START_STOP:
             if self.is_running:
-                stop_service(self.config)
+                ask(self.config, "/v1/shutdown", "POST")
+                self.was_running = False
             else:
+                (settings.DATA_DIR / "stopped").unlink(missing_ok=True)
                 start_service(self.config["port"])
             time.sleep(1.5)
             self._show(NIM_MODIFY)
         elif choice == PAUSE:
-            pause(self.config, 0 if until else 60)
+            ask(self.config, f"/v1/pause?minutes={0 if paused else 60}", "POST")
+        elif choice == NEWEST:
+            self.notice("Looking for the newest code…", "This can take up to 45 seconds.")
+            threading.Thread(target=self._fetch_newest, daemon=True).start()
         elif choice == OPEN_SETTINGS:
             open_settings()
         elif choice == QUIT:
@@ -249,8 +322,13 @@ class Tray:
     def _on_message(self, window, message, wparam, lparam):
         if message == TRAY_MESSAGE and lparam in (WM_RBUTTONUP, WM_LBUTTONUP):
             self._menu()
+        elif message == TRAY_MESSAGE and lparam == NOTICE_CLICKED:
+            if self.notice_code:
+                copy_text(self.notice_code)
+        elif message == NEWEST_READY:
+            self._newest_ready()
         elif message == WM_TIMER:
-            self._show(NIM_MODIFY)
+            self._tick()
         elif message == self._taskbar_created:
             self._show(NIM_ADD)  # Explorer restarted and forgot every icon
         elif message == WM_DESTROY:
@@ -272,6 +350,7 @@ def main() -> None:
     kernel32.CreateMutexW(None, False, "MailcodeTrayIcon")
     if ctypes.get_last_error() == 183:  # it exists already
         return
+    (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Mailcode means it should run
     start_service(settings.load()["port"])
     Tray().run()
 

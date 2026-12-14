@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mailcode",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Gets the sign-in code a site just emailed you and copies it, so you never have to open your inbox.",
   "icons": {
     "16": "icons/16.png",
@@ -21,7 +21,7 @@
       "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
   ],
   "options_ui": {

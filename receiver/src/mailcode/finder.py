@@ -24,6 +24,8 @@ from mailcode.sources import Message, SourceError
 HOT_SECONDS = 1.0
 COLD_SECONDS = 2.0
 TROUBLE_SECONDS = 5.0  # a mailbox that just failed is not hammered
+IDLE_SECONDS = 10.0  # the pace when nobody is waiting but "watch all the time" is on
+UNSEEN_AFTER_SECONDS = 4  # a browser page that is waiting gets the first go at a new code
 AWAKE_SECONDS = 20  # the readers keep going this long after the last request
 LOOK_SECONDS = 0.4  # how often a waiting request looks at what has come in
 PRACTICE = "practice"  # the pretend mailbox behind the practice page
@@ -76,7 +78,12 @@ class _Reader:
                 self.problem = "could not be read (see mailcode.log)."
             self.read_at = time.time()
             finder.news.set()
-            pace = TROUBLE_SECONDS if self.problem else HOT_SECONDS if self.source.name == finder.hot else COLD_SECONDS
+            if self.problem:
+                pace = TROUBLE_SECONDS
+            elif time.time() >= finder.busy_until:
+                pace = IDLE_SECONDS  # only kept going by "watch all the time"
+            else:
+                pace = HOT_SECONDS if self.source.name == finder.hot else COLD_SECONDS
             time.sleep(max(0.05, pace - (time.time() - started)))
 
 
@@ -84,6 +91,8 @@ class Finder:
     def __init__(self, config: dict):
         self.config = config
         self.awake_until = 0.0
+        self.busy_until = 0.0  # until when someone is actually waiting for a code
+        self.handed: set[str] = set()  # emails whose code a browser page has been given
         self.hot: str | None = None  # the mailbox being looked at most often right now
         self.news = threading.Event()  # set whenever a reader has finished a look
         self.readers: list[_Reader] = []
@@ -145,7 +154,7 @@ class Finder:
 
     # ---- Reading the mailboxes ---------------------------------------------------
 
-    def wake(self, seconds: float = AWAKE_SECONDS) -> None:
+    def wake(self, seconds: float = AWAKE_SECONDS, waiting: bool = True) -> None:
         """Start (or keep) the readers looking at the mailboxes for a while.
 
         Called by every request, and ahead of time when the browser sees an
@@ -155,6 +164,8 @@ class Finder:
         if self.paused:
             return
         self.awake_until = max(self.awake_until, time.time() + seconds)
+        if waiting:
+            self.busy_until = max(self.busy_until, time.time() + seconds)
         for reader in self.readers:
             reader.wake()
 
@@ -259,9 +270,24 @@ class Finder:
             if is_fresh or now >= deadline:
                 if is_fresh and site and best.site_match >= SAME_DOMAIN:
                     self._remember(site, best.message.account)
+                if best:
+                    self.handed.add(best.key)
                 return best, problems
             self.wake()
             self.news.wait(min(LOOK_SECONDS, max(0.01, deadline - now)))
+
+    def unseen(self) -> Found | None:
+        """The newest fresh code that no browser page has been given: one for a
+        desktop app, most likely. For the icon near the clock to show."""
+        if self.paused:
+            return None
+        messages, _ = self._snapshot()
+        now = time.time()
+        for found in sorted(self._all(messages, "", set()), key=lambda f: f.message.received, reverse=True):
+            age = now - found.message.received
+            if found.code and found.key not in self.handed and found.message.account != PRACTICE:
+                return found if UNSEEN_AFTER_SECONDS <= age <= 90 else None
+        return None
 
     def recent(self, site: str, limit: int = 6) -> list[Found]:
         """The codes and sign-in links of the last few minutes, newest first."""
