@@ -2,6 +2,13 @@
 
 The newest version is at the top.
 
+## 0.14
+
+- **Mailcode for Mac.** Chrome and Edge on a Mac, with an icon in the menu
+  bar, starting when you log in, and saved sign-ins protected by the Keychain.
+  Install with `Install.command`; the README says how.
+- On every computer, the service starts a little faster.
+
 ## 0.13
 
 **New**

@@ -26,15 +26,16 @@ Everything stays on your computer.
 
 | What | Where | Protected how |
 |---|---|---|
-| Mailbox sign-ins (Google, Microsoft) and app passwords | `receiver/data/` in the Mailcode folder | Encrypted with Windows' own protection for your Windows account. Copied to another computer or read by another user, the files are useless |
+| Mailbox sign-ins (Google, Microsoft) and app passwords | `receiver/data/` in the Mailcode folder | Encrypted. On Windows with Windows' own protection for your Windows account; on a Mac with a key kept in your login Keychain. Copied to another computer or read by another user, the files are useless |
 | The secret that lets the extension talk to the service | `receiver/data/config.json` and the extension's storage | Never leaves the computer |
 | Codes | In memory only | Never written to disk |
 | Emails | Not kept | Read, searched for a code, and dropped |
 | History (which sites, when) | The extension's storage in your browser | The codes themselves are never saved |
 | The log (`receiver/data/mailcode.log`) | `receiver/data/` | Holds errors only. No codes, no email text, no site names |
 
-A program running as you on this computer can still ask Windows to decrypt
-those files, as it could for anything else of yours. Do not put the Mailcode
+A program running as you on this computer can still ask Windows (or, on a
+Mac, the Keychain) to decrypt those files, as it could for anything else of
+yours. Do not put the Mailcode
 folder on a shared drive.
 
 ## How a code is kept away from the wrong page
@@ -82,7 +83,7 @@ security audit, and nobody outside the project has reviewed it.
   permission back at Google.
 - **Outlook:** Microsoft account → Privacy → Apps and services → remove Mailcode.
 - **Gmail app password:** Google account → Security → App passwords → delete it.
-- **Everything:** double-click `Uninstall.cmd`.
+- **Everything:** double-click `Uninstall.cmd` (on a Mac, run `Uninstall.command`). On a Mac this also removes Mailcode's key from the Keychain.
 
 ## Reporting a security problem
 

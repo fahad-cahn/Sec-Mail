@@ -72,12 +72,30 @@ Your own Azure app can be used the same way with
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
 - A code box inside an embedded frame is filled when the email comes from the frame's own site. In a frame Mailcode needs a real code box; it does not go by the page's wording there.
 - **Show codes for other programs** needs the icon near the clock to be running, and makes Mailcode look at your mailboxes every 10 seconds all day instead of only when a page asks.
-- Windows only; Chrome and Edge only.
+- Windows and macOS; Chrome and Edge (and other Chromium browsers such as Brave). Not Safari or Firefox.
+
+## On a Mac
+
+The same service and extension, with the Mac's own ways for the rest
+(`receiver/src/mailcode/mac.py`):
+
+| | Windows | Mac |
+|---|---|---|
+| Installer | `Install.cmd` | `Install.command` |
+| Starts at login | a shortcut in the Startup folder | a launch agent, `~/Library/LaunchAgents/com.mailcode.menubar.plist` |
+| The small icon | near the clock (`tray.py`) | in the menu bar (`menubar.py`) |
+| Saved sign-ins | encrypted by Windows for your account | encrypted with a key in your login Keychain (item "Mailcode") |
+| Helper for the browser | registered in the registry | a file in each browser's `NativeMessagingHosts` folder |
+
+Python 3.11 or newer is needed; the one that comes with a Mac's developer
+tools is older, so the installer looks for one from python.org or Homebrew.
+On a Mac a notice for a code cannot be clicked to copy it; use **Copy the
+newest code** in the menu-bar icon.
 
 ## Staying up to date
 
 Download the new ZIP, unzip it over the same folder, and run `Install.cmd`
-again. The extension notices the newer files and reloads itself within a
+(on a Mac, `Install.command`) again. The extension notices the newer files and reloads itself within a
 minute; your mailboxes and settings are kept.
 
 ## Uninstalling

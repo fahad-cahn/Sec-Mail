@@ -11,7 +11,7 @@ is in the box. You never open your inbox.
 
 ![Mailcode showing a code](docs/images/popup.png)
 
-- Works in **Chrome** and **Edge**, on **Windows**.
+- Works in **Chrome** and **Edge**, on **Windows** and **Mac**.
 - Works with **Gmail**, **Outlook** and other email.
 - Runs on **your own computer**. Your email is not sent anywhere.
 - It can only **read** email. It cannot send or delete anything.
@@ -25,6 +25,7 @@ is in the box. You never open your inbox.
 **Download ZIP**. Unzip it into a folder you will keep, like `C:\Mailcode`.
 
 **2. Install.** Open the folder and double-click **`Install.cmd`**.
+(On a Mac, see [On a Mac](#on-a-mac) below.)
 
 - Windows may show a blue box. Click **More info**, then **Run anyway**.
 - If it asks to install Python, type `Y` and press Enter.
@@ -34,6 +35,8 @@ is in the box. You never open your inbox.
 1. Turn on **Developer mode** (top right).
 2. Click **Load unpacked**.
 3. Press **Ctrl+V** to paste the folder, then click **Select Folder**.
+   (On a Mac: press **Cmd+Shift+G**, then **Cmd+V**, then **Enter**, then
+   click **Select**.)
 
 **4. Add your email.** A welcome page opens. Click **Add mailbox** and pick
 Gmail, Outlook or another one.
@@ -42,6 +45,29 @@ Gmail, Outlook or another one.
 
 The welcome page ends with a **practice page**, so you can watch Mailcode fill
 in a pretend code.
+
+### On a Mac
+
+Step 2 is different on a Mac. The rest is the same.
+
+1. Open the **Terminal** app (press Cmd+Space, type `Terminal`, press Enter).
+2. Type `bash` and a space. Do not press Enter yet.
+3. Drag the file **`Install.command`** from the Mailcode folder into the
+   Terminal window. Now press **Enter**.
+
+If it says Python is missing, it opens the page to download it. Install
+Python, then do the three steps again.
+
+Your Mac may say that a background item was added, and may ask to use your
+Keychain. Both are Mailcode: it starts when you log in, and it keeps the key
+to your saved sign-ins in the Keychain.
+
+On a Mac, the small red Mailcode icon is in the **menu bar** at the top right,
+not near the clock. To remove Mailcode, do the same three steps with
+**`Uninstall.command`**.
+
+The Mac version is new. It was tested on a Mac in the cloud, not yet on many
+real ones. If something is off, please tell us.
 
 ## Use it
 
