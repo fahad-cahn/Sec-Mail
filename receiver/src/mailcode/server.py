@@ -19,6 +19,8 @@ are never logged.
 import hmac
 import json
 import logging
+import os
+import socketserver
 import sys
 import threading
 import time
@@ -296,9 +298,18 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     # On Windows, address reuse would let a second copy listen on the same
-    # port instead of failing. One copy at a time.
-    allow_reuse_address = False
+    # port instead of failing. One copy at a time. On a Mac it means the
+    # opposite: without it the port cannot be taken again for a while after a
+    # stop, and a second copy fails either way.
+    allow_reuse_address = os.name != "nt"
     daemon_threads = True
+
+    def server_bind(self):
+        # The usual version also looks up this computer's network name. That
+        # is slow on some networks, and on a Mac it makes macOS ask whether
+        # "Python" may find devices on the local network. The name is not needed.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         # A tab that was closed while waiting drops its connection; that is not a problem.

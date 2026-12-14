@@ -163,11 +163,12 @@ def start_everything() -> None:
         # No screen session (for example over SSH), or macOS refused: start them directly.
         subprocess.Popen([sys.executable, "-m", "mailcode.menubar"], cwd=RECEIVER, start_new_session=True, **_QUIET)
     port = settings.load()["port"]
-    for _ in range(20):
+    for attempt in range(120):  # up to 30 seconds; the very first start is the slow one
         if running(port):
             return
+        if attempt == 40:
+            start_service(port)  # the icon could not start (no screen?): the service alone is enough to work
         time.sleep(0.25)
-    start_service(port)  # the icon could not start (no screen?): the service alone is enough to work
 
 
 # ---- Small things the menu-bar icon needs -------------------------------------------
@@ -226,7 +227,8 @@ def install() -> None:
     start_everything()
     print(f"Helper registered for: {', '.join(told)}")
     print(f"Extension folder: {EXTENSION}")
-    print("Running." if running(settings.load()["port"]) else "The service did not start. See receiver/data/mailcode.log.")
+    if not running(settings.load()["port"]):
+        sys.exit(f"Mailcode's service did not start. The reason is in {settings.DATA_DIR / 'mailcode.log'}")
 
 
 def uninstall(delete_data: bool) -> None:

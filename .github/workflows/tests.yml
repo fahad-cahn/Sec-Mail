@@ -51,7 +51,7 @@ jobs:
           test -f "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mailcode.host.json"
           test -f "$HOME/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.mailcode.host.json"
           security find-generic-password -s Mailcode -a "sign-in key" >/dev/null
-          nc -z 127.0.0.1 8377
+          nc -nz 127.0.0.1 8377
           sleep 5
           launchctl print "gui/$(id -u)/com.mailcode.menubar" | head -20 || true
           ps -axo pid=,command= | grep "mailcode\." | grep -v grep
@@ -71,7 +71,7 @@ jobs:
           config.save(settings)
           "
           .venv/bin/python -m mailcode.mac restart
-          nc -z 127.0.0.1 8377
+          nc -nz 127.0.0.1 8377
 
       - name: Fill a code into a page in Microsoft Edge
         working-directory: tests/browser
@@ -93,7 +93,7 @@ jobs:
           test ! -e "$HOME/Library/LaunchAgents/com.mailcode.menubar.plist"
           test ! -e "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mailcode.host.json"
           test ! -d receiver/data
-          ! nc -z 127.0.0.1 8377
+          ! nc -nz 127.0.0.1 8377
           ! ps -axo command= | grep -q "[m]ailcode\."
           ! security find-generic-password -s Mailcode -a "sign-in key" >/dev/null 2>&1
 

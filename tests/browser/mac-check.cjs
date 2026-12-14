@@ -111,7 +111,7 @@ const mail = (fresh) => {
     check("the settings use the Mac's wording", words.includes("Start when you log in") && !words.includes("Start with Windows"));
     await settings.screenshot({ path: path.join(SHOTS, "mac-settings.png"), fullPage: true });
   } finally {
-    await context.close();
+    await Promise.race([context.close(), sleep(15000)]);
     site.close();
     fs.rmSync(profile, { recursive: true, force: true });
   }
