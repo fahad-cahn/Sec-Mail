@@ -1,0 +1,160 @@
+"""Adding and removing mailboxes.
+
+Signing in opens the browser on Google's or Microsoft's own page; the
+permission asked for is read-only. Used by the settings page (through the
+service) and by the `mailcode.signin` command.
+"""
+
+import logging
+import re
+import threading
+
+import requests
+
+from mailcode import config as settings
+
+log = logging.getLogger("mailcode")
+SIGN_IN_SECONDS = 300  # an abandoned sign-in gives up after this long
+
+
+class AccountError(Exception):
+    """Something the user can fix, in words worth showing them."""
+
+
+def _name_for(address: str, taken: set[str]) -> str:
+    """A short name for a mailbox, from its address: 'ada@example.com' -> 'ada'."""
+    base = re.sub(r"[^a-z0-9._-]", "", address.split("@")[0].lower()) or "mailbox"
+    name, number = base, 2
+    while name in taken:
+        name, number = f"{base}-{number}", number + 1
+    return name
+
+
+def _sign_in_gmail(config: dict) -> tuple[str, str]:
+    """Returns (what to save as the sign-in, the mailbox's address)."""
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    from mailcode.sources.gmail import API, SCOPE
+
+    if not config.get("google_credentials_file"):
+        raise AccountError(
+            "Gmail needs a Google OAuth client file first. Run once: "
+            "python -m mailcode.signin gmail --google-credentials FILE"
+        )
+    flow = InstalledAppFlow.from_client_secrets_file(config["google_credentials_file"], [SCOPE])
+    # prompt="consent" makes Google hand out a long-lived refresh token every time.
+    creds = flow.run_local_server(
+        port=0, prompt="consent", authorization_prompt_message="", timeout_seconds=SIGN_IN_SECONDS
+    )
+    profile = requests.get(
+        f"{API}/profile", headers={"Authorization": f"Bearer {creds.token}"}, timeout=15
+    )
+    return creds.to_json(), profile.json().get("emailAddress", "")
+
+
+def _sign_in_outlook(config: dict) -> tuple[str, str]:
+    import msal
+
+    from mailcode.sources.outlook import AUTHORITY, SCOPES
+
+    if not config.get("outlook_client_id"):
+        raise AccountError(
+            "Outlook needs the client ID of an Azure app registration first. Run once: "
+            "python -m mailcode.signin outlook --client-id ID"
+        )
+    # Start from an empty cache so each mailbox file only ever holds one account.
+    cache = msal.SerializableTokenCache()
+    app = msal.PublicClientApplication(
+        config["outlook_client_id"], authority=AUTHORITY, token_cache=cache
+    )
+    result = app.acquire_token_interactive(SCOPES, prompt="select_account", timeout=SIGN_IN_SECONDS)
+    if "access_token" not in result:
+        reason = result.get("error_description") or result.get("error") or "it was not finished"
+        raise AccountError(f"The Microsoft sign-in did not work: {reason}")
+    return cache.serialize(), result.get("id_token_claims", {}).get("preferred_username", "")
+
+
+def add(kind: str, config: dict, name: str | None = None) -> dict:
+    """Sign in to a mailbox and save it. Blocks until the browser sign-in is done.
+
+    Returns the new entry of the account list. Signing in again to a mailbox
+    that is already there replaces its sign-in instead of adding it twice.
+    """
+    if kind not in ("gmail", "outlook"):
+        raise AccountError(f"Unknown kind of mailbox '{kind}'.")
+    try:
+        saved, address = (_sign_in_gmail if kind == "gmail" else _sign_in_outlook)(config)
+    except AccountError:
+        raise
+    except Exception as error:  # a closed browser tab, a timeout, no network
+        log.exception("Sign-in to %s failed", kind)
+        raise AccountError("The sign-in was not finished. Try again.") from error
+
+    address = address.lower()
+    existing = next(
+        (a for a in config["accounts"] if a["type"] == kind and address and a.get("address") == address),
+        None,
+    )
+    if not name:
+        name = existing["name"] if existing else _name_for(address, {a["name"] for a in config["accounts"]})
+    settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    settings.token_file(kind, name).write_text(saved, encoding="utf-8")
+    entry = {"name": name, "type": kind, "address": address}
+    config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
+    settings.save(config)
+    return entry
+
+
+def remove(name: str, config: dict) -> None:
+    """Forget a mailbox: its entry and its saved sign-in on this computer."""
+    entry = next((a for a in config["accounts"] if a["name"] == name), None)
+    if not entry:
+        raise AccountError(f"There is no mailbox called '{name}'.")
+    file = settings.token_file(entry["type"], name)
+    if entry["type"] == "gmail" and file.exists():
+        _revoke_google(file)
+    if entry["type"] in ("gmail", "outlook"):
+        file.unlink(missing_ok=True)
+    config["accounts"] = [a for a in config["accounts"] if a["name"] != name]
+    settings.save(config)
+
+
+def _revoke_google(file) -> None:
+    """Also take the permission back at Google, so nothing is left behind there."""
+    import json
+
+    try:
+        token = json.loads(file.read_text(encoding="utf-8")).get("refresh_token")
+        if token:
+            requests.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=10)
+    except Exception:
+        log.info("Could not take back the Google permission; the sign-in file is deleted anyway.")
+
+
+class SignIns:
+    """Runs one browser sign-in at a time in the background, for the settings page."""
+
+    def __init__(self, config: dict, on_change):
+        self._config = config
+        self._on_change = on_change  # called after the account list changed
+        self._lock = threading.Lock()
+        self.state = {"running": False, "kind": None, "error": None, "added": None}
+
+    def start(self, kind: str) -> None:
+        with self._lock:
+            if self.state["running"]:
+                raise AccountError("A sign-in is already open in your browser. Finish or close it first.")
+            self.state = {"running": True, "kind": kind, "error": None, "added": None}
+        threading.Thread(target=self._run, args=(kind,), daemon=True).start()
+
+    def _run(self, kind: str) -> None:
+        try:
+            entry = add(kind, self._config)
+            self._on_change()
+            log.info("Mailbox added: %s (%s)", entry["name"], kind)
+            self.state = {"running": False, "kind": kind, "error": None, "added": entry["name"]}
+        except AccountError as error:
+            self.state = {"running": False, "kind": kind, "error": str(error), "added": None}
+        except Exception:
+            log.exception("Adding a mailbox failed")
+            self.state = {"running": False, "kind": kind, "error": "Something went wrong (see mailcode.log).", "added": None}

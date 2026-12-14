@@ -20,12 +20,15 @@ import hmac
 import json
 import logging
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qs, urlsplit
 
 from mailcode import config as settings
+from mailcode.accounts import AccountError, SignIns
+from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder
 
 MAX_WAIT = 60
@@ -35,6 +38,7 @@ EXTENSION_ORIGINS = ("chrome-extension://", "moz-extension://")
 
 class Handler(BaseHTTPRequestHandler):
     finder: Finder
+    signins: SignIns
     token: str
     port: int
 
@@ -49,6 +53,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        origin = self.headers.get("Origin", "")
+        if origin.startswith(EXTENSION_ORIGINS):
+            self.send_header("Access-Control-Allow-Origin", origin)
         self.end_headers()
         self.wfile.write(data)
 
@@ -69,13 +76,71 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def do_OPTIONS(self):
+        # A browser asks first before it sends a request that changes something.
+        origin = self.headers.get("Origin", "")
+        self.send_response(204 if origin.startswith(EXTENSION_ORIGINS) else 403)
+        if origin.startswith(EXTENSION_ORIGINS):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE")
+            self.send_header("Access-Control-Allow-Headers", "authorization, content-type")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        if not self._allowed():
+            return
+        if url.path == "/v1/mailboxes":
+            # Opens the browser for the sign-in; the settings page then watches /v1/status.
+            kind = parse_qs(url.query).get("kind", [""])[0]
+            try:
+                self.signins.start(kind)
+                self._send(202, {"started": True})
+            except AccountError as error:
+                self._send(409, {"error": str(error)})
+        elif url.path == "/v1/shutdown":
+            self._send(200, {"stopping": True})
+            log.info("Stopped from the settings page.")
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        else:
+            self._send(404, {"error": "not_found"})
+
+    def do_DELETE(self):
+        url = urlsplit(self.path)
+        if not self._allowed():
+            return
+        if url.path == "/v1/mailboxes":
+            try:
+                remove_account(parse_qs(url.query).get("name", [""])[0], self.finder.config)
+                self.finder.reload()
+                self._send(200, {"removed": True})
+            except AccountError as error:
+                self._send(404, {"error": str(error)})
+        else:
+            self._send(404, {"error": "not_found"})
+
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         if not self._allowed():
             return
         if url.path == "/v1/status":
-            self._send(200, {"accounts": self.finder.status()})
+            config = self.finder.config
+            self._send(
+                200,
+                {
+                    "accounts": self.finder.status(),
+                    "kinds": {a["name"]: a["type"] for a in config["accounts"]},
+                    "addresses": {a["name"]: a.get("address", "") for a in config["accounts"]},
+                    # Which kinds of mailbox can be added with a click right now.
+                    "can_add": {
+                        "gmail": bool(config.get("google_credentials_file")),
+                        "outlook": bool(config.get("outlook_client_id")),
+                    },
+                    "signin": self.signins.state,
+                },
+            )
         elif url.path == "/v1/code":
             self._code(query)
         elif url.path == "/v1/recent":
@@ -129,6 +194,7 @@ class Server(ThreadingHTTPServer):
 
 def make_server(config: dict) -> ThreadingHTTPServer:
     Handler.finder = Finder(config)
+    Handler.signins = SignIns(config, on_change=Handler.finder.reload)
     Handler.token = config["token"]
     Handler.port = config["port"]
     return Server(("127.0.0.1", config["port"]), Handler)

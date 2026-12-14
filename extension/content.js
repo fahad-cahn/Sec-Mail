@@ -189,7 +189,7 @@
   root.innerHTML = `
     <style>
       :host { all: initial; }
-      * { box-sizing: border-box; font-family: system-ui, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
       button { font: inherit; cursor: pointer; }
       #button {
         position: fixed; top: 0; left: 0; width: 26px; height: 26px; padding: 0;
@@ -214,11 +214,15 @@
       @keyframes pulse { 50% { opacity: .35; } }
 
       #card {
-        position: fixed; top: 10px; right: 10px; width: 264px; max-width: calc(100vw - 20px);
-        display: none; padding: 10px 12px 0; border-radius: 12px; overflow: hidden;
-        background: #16181d; color: #f2f4f8; border: 1px solid #2e333d;
-        box-shadow: 0 10px 34px rgba(0,0,0,.36); font-size: 13px; line-height: 1.45;
+        position: fixed; top: 10px; right: 10px; width: 272px; max-width: calc(100vw - 20px);
+        display: none; padding: 11px 13px 0; border-radius: 14px; overflow: hidden;
+        background: radial-gradient(130% 90% at 50% -10%, rgba(138,162,255,.16), transparent 62%), #15181e;
+        color: #f0f2f5; border: 1px solid #2a2f3a;
+        box-shadow: 0 12px 36px rgba(0,0,0,.4); font-size: 13px; line-height: 1.45;
+        animation: card-in .3s cubic-bezier(.3,1.4,.5,1);
       }
+      @keyframes card-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+      @media (prefers-reduced-motion: reduce) { #card { animation: none; } }
       #head { display: flex; align-items: center; gap: 7px; color: #b6bcc8; font-size: 12px; font-weight: 600; }
       #dot { width: 8px; height: 8px; border-radius: 50%; background: #5b7cf0; flex: none; }
       #card[data-tone="good"] #dot { background: #22c55e; }
@@ -230,7 +234,7 @@
       #close:hover { color: #fff; }
       #code {
         display: none; margin-top: 8px; padding: 6px; border-radius: 8px; background: #20242c;
-        font: 650 22px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        font: 600 22px/1.2 "Cascadia Code", "Cascadia Mono", Consolas, monospace;
         letter-spacing: .14em; text-align: center; user-select: all;
       }
       #detail { color: #b6bcc8; white-space: pre-line; overflow-wrap: anywhere; margin-top: 8px; font-size: 12.5px; }
@@ -480,6 +484,14 @@
             run: () => {
               chrome.runtime.sendMessage({ type: "mailcode-open-link" });
               hideCard();
+            },
+          },
+          {
+            // For opening it somewhere else, such as another browser.
+            label: "Copy link",
+            run: async (button) => {
+              const copied = await chrome.runtime.sendMessage({ type: "mailcode-copy-link" }).catch(() => false);
+              button.textContent = copied === true ? "Copied ✓" : "Could not copy";
             },
           },
         ],

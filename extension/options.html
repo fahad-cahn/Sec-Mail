@@ -8,79 +8,172 @@
   </head>
   <body>
     <main class="page">
-      <header class="brand">
-        <img src="icons/128.png" alt="" width="36" height="36" />
-        <div>
-          <h1>Mailcode</h1>
-          <p class="muted">Emailed sign-in codes, without opening your inbox.</p>
-        </div>
+      <header class="page-head">
+        <img src="icons/128.png" alt="" width="30" height="30" />
+        <h1>Mailcode</h1>
+        <span class="muted" id="version"></span>
       </header>
 
-      <section class="card">
-        <h2>Connection</h2>
-        <p class="muted">
-          Mailcode gets its codes from a small service on this computer. Run
-          <code>python -m mailcode.pair</code> and paste what it prints.
-        </p>
-        <label>
-          Address
-          <input type="text" id="address" spellcheck="false" autocomplete="off" />
-        </label>
-        <label>
-          Token
-          <input type="password" id="token" spellcheck="false" autocomplete="off" />
-        </label>
-        <div>
-          <button id="save" class="primary">Save and test</button>
+      <!-- Is it working? -->
+      <section id="statusCard" class="status" aria-live="polite">
+        <span class="beacon" aria-hidden="true"></span>
+        <div class="words">
+          <h2 id="connectionState">Checking…</h2>
+          <p class="muted" id="connectionSummary"></p>
         </div>
-        <div id="status" role="status"></div>
+        <button id="power" hidden></button>
       </section>
 
-      <section class="card">
-        <h2>On sign-in pages</h2>
-        <label class="switch">
-          <input type="checkbox" id="pageButton" />
-          <span>
-            <strong>Show the Mailcode button next to code fields</strong>
-            <span class="muted">Click it to get the code for that page.</span>
-          </span>
-        </label>
-        <label class="switch">
-          <input type="checkbox" id="autoFill" />
-          <span>
-            <strong>Watch for the code automatically</strong>
-            <span class="muted">
-              While a code field is showing, Mailcode waits up to 3 minutes for the email and shows
-              the code at the top right for 30 seconds. It is also filled in when the sender is on
-              the same domain as the page, or is one you trusted for that site.
-            </span>
-          </span>
-        </label>
+      <!-- Mailboxes -->
+      <section class="group" aria-labelledby="mailboxesTitle">
+        <div class="group-head">
+          <h2 id="mailboxesTitle">Mailboxes</h2>
+          <span class="muted">Read-only access. Mailcode can never send or change mail.</span>
+        </div>
+        <ul class="rows" id="signingIn" hidden>
+          <li class="busy">
+            <span class="spinner" aria-hidden="true"></span>
+            <div class="setting">
+              <strong>Finish signing in</strong>
+              <span class="muted">A browser window opened. Choose the account and allow read-only access.</span>
+            </div>
+          </li>
+        </ul>
+        <ul id="mailboxes" class="rows"></ul>
+        <ul class="rows">
+          <li class="adders">
+            <button id="addGmail">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add Gmail
+            </button>
+            <button id="addOutlook">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add Outlook
+            </button>
+            <span class="muted" id="addNote"></span>
+          </li>
+        </ul>
       </section>
 
-      <section class="card">
-        <h2>Trusted senders</h2>
-        <p class="muted">
-          Senders you chose with "Always fill from … here". Their codes are filled in on that site
-          even though the email comes from a different domain.
-        </p>
-        <ul id="trusted" class="pairs"></ul>
+      <!-- Behaviour on pages -->
+      <section class="group" aria-labelledby="pagesTitle">
+        <div class="group-head"><h2 id="pagesTitle">On sign-in pages</h2></div>
+        <ul class="rows">
+          <li>
+            <label class="setting" for="autoFill">
+              <strong>Fill codes in automatically</strong>
+              <span class="muted">
+                Waits up to 3 minutes for the email while a page asks for a code, then fills it in.
+                Only for senders on the page's own domain, or ones you trusted.
+              </span>
+            </label>
+            <input type="checkbox" id="autoFill" class="toggle" />
+          </li>
+          <li>
+            <label class="setting" for="pageButton">
+              <strong>Show the Mailcode button next to code fields</strong>
+              <span class="muted">Click it to get the code when nothing was filled in by itself.</span>
+            </label>
+            <input type="checkbox" id="pageButton" class="toggle" />
+          </li>
+          <li>
+            <div class="setting">
+              <strong>Keyboard shortcut</strong>
+              <span class="muted" id="shortcutNote">Gets the code on the page you are on.</span>
+            </div>
+            <span id="shortcut" class="keys"></span>
+            <button id="changeShortcut" class="quiet">Change</button>
+          </li>
+        </ul>
       </section>
 
-      <section class="card">
-        <h2>Shortcut</h2>
-        <p id="shortcut"></p>
-        <p class="muted">
-          Change it at <code>chrome://extensions/shortcuts</code> (copy that into the address bar).
-        </p>
+      <!-- Trusted senders -->
+      <section class="group" aria-labelledby="trustedTitle">
+        <div class="group-head">
+          <h2 id="trustedTitle">Trusted senders</h2>
+          <span class="muted">Sites that send their codes from another domain.</span>
+        </div>
+        <ul id="trusted" class="rows"></ul>
       </section>
 
-      <p class="muted" id="version"></p>
-      <p class="muted">
-        A code is only typed into a page when the email comes from that site. Otherwise it is
-        copied for you with a warning that names the sender.
-      </p>
+      <!-- The service on this computer -->
+      <section class="group" aria-labelledby="serviceTitle">
+        <div class="group-head"><h2 id="serviceTitle">On this computer</h2></div>
+        <ul class="rows" id="serviceRows">
+          <li id="autostartRow" hidden>
+            <label class="setting" for="autostart">
+              <strong>Start with Windows</strong>
+              <span class="muted">Mailcode runs hidden in the background, so codes are ready whenever you sign in somewhere.</span>
+            </label>
+            <input type="checkbox" id="autostart" class="toggle" />
+          </li>
+          <li id="helperMissing" hidden>
+            <div class="setting">
+              <strong>Finish the setup</strong>
+              <span class="muted">Double-click <code>Install.cmd</code> in the Mailcode folder once. After that Mailcode starts, stops and connects by itself.</span>
+            </div>
+          </li>
+        </ul>
+        <details class="advanced" id="advanced">
+          <summary>Connect by hand</summary>
+          <div class="form" id="connectionForm">
+            <p class="muted">
+              Only needed without the installer. Run <code>python -m mailcode.pair</code> in the
+              <code>receiver</code> folder and paste what it prints.
+            </p>
+            <label>
+              Address
+              <input type="text" id="address" spellcheck="false" autocomplete="off" />
+            </label>
+            <label>
+              Token
+              <span class="with-button">
+                <input type="password" id="token" spellcheck="false" autocomplete="off" />
+                <button id="reveal" type="button" class="quiet" aria-pressed="false">Show</button>
+              </span>
+            </label>
+            <div class="form-foot">
+              <button id="save" class="primary">Save and test</button>
+              <span id="formMessage" role="alert"></span>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- How it keeps codes safe -->
+      <section class="group" aria-labelledby="safetyTitle">
+        <div class="group-head"><h2 id="safetyTitle">How your codes stay safe</h2></div>
+        <ul class="rows facts">
+          <li>
+            <span class="tick" aria-hidden="true"></span>
+            <div class="setting">
+              <strong>Everything stays on this computer</strong>
+              <span class="muted">Your mail is read by the local service only. Nothing is sent to any other server.</span>
+            </div>
+          </li>
+          <li>
+            <span class="tick" aria-hidden="true"></span>
+            <div class="setting">
+              <strong>A code is only typed into the site that sent it</strong>
+              <span class="muted">From any other sender it is shown with a warning, and the page itself cannot read it.</span>
+            </div>
+          </li>
+          <li>
+            <span class="tick" aria-hidden="true"></span>
+            <div class="setting">
+              <strong>Links are never opened by themselves</strong>
+              <span class="muted">A verify or sign-in link opens only when you click it, and you see where it goes first.</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <footer class="page-foot muted">
+        <span>Mailcode keeps itself up to date from its folder.</span>
+      </footer>
     </main>
+
+    <div id="toast" class="toast" role="status" hidden></div>
     <script type="module" src="options.js"></script>
   </body>
 </html>

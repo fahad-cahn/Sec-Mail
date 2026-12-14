@@ -1,13 +1,15 @@
 <#
 Makes the Mailcode service start hidden every time you log in to Windows,
-and starts it right now.
+and starts it right now. The installer and the extension's settings page use
+this; you rarely need to run it yourself.
 
-    powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1            # turn on
-    powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 -Remove    # turn off and stop
+    powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1            # turn on, and (re)start the service
+    powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 -Remove    # turn off, and stop the service
 
+With -ShortcutOnly the service itself is left as it is.
 It adds one shortcut to your Startup folder. Nothing needs administrator rights.
 #>
-param([switch]$Remove)
+param([switch]$Remove, [switch]$ShortcutOnly)
 
 $ErrorActionPreference = 'Stop'
 $receiver = Join-Path (Split-Path $PSScriptRoot -Parent) 'receiver'
@@ -23,13 +25,13 @@ function Stop-Mailcode {
 
 if ($Remove) {
     Remove-Item $shortcut -ErrorAction SilentlyContinue
-    Stop-Mailcode
-    'Mailcode no longer starts with Windows, and has been stopped.'
+    if (-not $ShortcutOnly) { Stop-Mailcode }
+    'Mailcode no longer starts with Windows.'
     return
 }
 
 if (-not (Test-Path $python)) {
-    throw "Set up the service first (see README): $python does not exist."
+    throw "Run Install.cmd first: $python does not exist."
 }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
@@ -39,7 +41,9 @@ $link.WorkingDirectory = $receiver
 $link.Description      = 'Mailcode: finds emailed sign-in codes'
 $link.Save()
 
-Stop-Mailcode
-Start-Sleep -Milliseconds 500
-Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.server' -WorkingDirectory $receiver
-'Mailcode now starts hidden with Windows, and is running.'
+if (-not $ShortcutOnly) {
+    Stop-Mailcode
+    Start-Sleep -Milliseconds 500
+    Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.server' -WorkingDirectory $receiver
+}
+'Mailcode now starts hidden with Windows.'

@@ -25,6 +25,7 @@ import {
   senderDomain,
   senderText,
   siteOf,
+  pair,
   trustSender,
   updateIfChanged,
 } from "./lib.js";
@@ -125,6 +126,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true; // the answer comes later
   }
 
+  // The link itself stays here; the page only ever asks for it to be opened or copied.
+  if (type === "mailcode-copy-link" && sender.tab) {
+    const name = `link:${sender.tab.id}`;
+    chrome.storage.session.get(name).then(async (stored) => {
+      const link = stored[name];
+      reply(Boolean(link && linkHost(link.url)) && (await copyInBackground(link.url)));
+    });
+    return true;
+  }
+
   if (type === "mailcode-open-link" && sender.tab) {
     const name = `link:${sender.tab.id}`;
     chrome.storage.session.get(name).then(async (stored) => {
@@ -183,6 +194,8 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 
 // Pick up a newer version from the extension's folder without anyone pressing "reload".
 updateIfChanged();
+// A fresh install has no token yet: ask the helper for it, so pages work at once.
+chrome.storage.local.get({ token: "" }).then(({ token }) => token || pair());
 chrome.runtime.onStartup.addListener(updateIfChanged);
 // `alarms` is missing only while a version from before it was added is still loaded.
 chrome.alarms?.create("mailcode-update", { periodInMinutes: 1 });

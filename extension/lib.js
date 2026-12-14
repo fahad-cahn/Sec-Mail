@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   token: "",
   pageButton: true, // show a button next to code fields
   autoFill: true, // fill a fresh code from a matching sender without being asked
+  paused: false, // the user stopped the service; do not start it again unasked
 };
 
 // An extension loaded from a folder keeps running the version it was loaded
@@ -37,28 +38,104 @@ export async function getSettings() {
   return { ...saved, address: saved.address.replace(/\/+$/, "") };
 }
 
-async function ask(path, settings) {
-  let response;
+// ---- The helper on this computer -------------------------------------------
+// Install.cmd registers a small helper program that only this extension may
+// start. It tells the extension where the service is and what its token is,
+// and can start and stop the service. That is what makes setup-by-hand
+// unnecessary. Every call answers null when the helper is not installed.
+
+const HELPER = "com.mailcode.host";
+
+export async function helper(message) {
   try {
-    response = await fetch(settings.address + path, {
+    const answer = await chrome.runtime.sendNativeMessage(HELPER, message);
+    return answer?.ok ? answer : null;
+  } catch {
+    return null;
+  }
+}
+
+// Take the service's address and token from the helper's answer.
+async function adopt(info) {
+  if (info) await chrome.storage.local.set({ address: info.address, token: info.token });
+  return info;
+}
+
+export const pair = async () => adopt(await helper({ cmd: "info" }));
+
+export async function startService() {
+  await chrome.storage.local.set({ paused: false });
+  return adopt(await helper({ cmd: "start" }));
+}
+
+export async function stopService() {
+  // Remembered, so the extension does not start it again behind the user's back.
+  await chrome.storage.local.set({ paused: true });
+  const stopped = await helper({ cmd: "stop" });
+  // Without the helper, ask the service itself to stop.
+  if (!stopped) await send("/v1/shutdown", "POST", await getSettings());
+  return stopped;
+}
+
+export const setAutostart = (on) => helper({ cmd: "autostart", on });
+
+// ---- Talking to the service --------------------------------------------------
+
+async function send(path, method, settings) {
+  try {
+    return await fetch(settings.address + path, {
+      method,
       headers: { Authorization: `Bearer ${settings.token}` },
       cache: "no-store",
     });
   } catch {
-    throw new Error("The Mailcode service is not running on this computer.");
+    return null; // nothing is listening there
+  }
+}
+
+// One request to the service. It repairs what it can on the way: no token yet
+// (asks the helper), service not running (starts it, unless the user stopped
+// it), token changed (asks the helper again).
+async function ask(path, method = "GET") {
+  let settings = await getSettings();
+  if (!settings.token && (await pair())) settings = await getSettings();
+  if (!settings.token) throw new Error("Not set up yet. Run Install.cmd in the Mailcode folder first.");
+
+  let response = await send(path, method, settings);
+  if (!response && !settings.paused && (await startService())) {
+    settings = await getSettings();
+    response = await send(path, method, settings);
+  }
+  if (response?.status === 401 && (await pair())) {
+    settings = await getSettings();
+    response = await send(path, method, settings);
+  }
+
+  if (!response) {
+    throw new Error(
+      settings.paused
+        ? "Mailcode is stopped. Start it again in the settings."
+        : "The Mailcode service is not running on this computer.",
+    );
   }
   if (response.status === 401) throw new Error("The token is wrong. Check it in the settings.");
-  if (!response.ok) throw new Error(`The Mailcode service answered with error ${response.status}.`);
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => ({}))).error;
+    // The service explains what the user can do in a full sentence; short codes are not for showing.
+    throw new Error(/\s/.test(problem ?? "") ? problem : `The Mailcode service answered with error ${response.status}.`);
+  }
   return response.json();
 }
 
-export async function getStatus(settings) {
-  return ask("/v1/status", settings ?? (await getSettings()));
-}
+export const getStatus = () => ask("/v1/status");
+
+// Opens the browser for the sign-in. Watch getStatus().signin for how it went.
+export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ kind })}`, "POST");
+export const removeMailbox = (name) => ask(`/v1/mailboxes?${new URLSearchParams({ name })}`, "DELETE");
 
 // The codes and sign-in links of the last few minutes, newest first.
 export async function getRecent(site) {
-  const { items } = await ask(`/v1/recent?${new URLSearchParams({ site })}`, await getSettings());
+  const { items } = await ask(`/v1/recent?${new URLSearchParams({ site })}`);
   return items;
 }
 
@@ -76,13 +153,11 @@ export async function markUsed(key) {
 // The newest code (or sign-in link) for `site`. Waits up to `wait` seconds for
 // the email to arrive. With `skipUsed`, emails already handed out are passed over.
 export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [] } = {}) {
-  const settings = await getSettings();
-  if (!settings.token) throw new Error("Not set up yet. Open the settings and paste the token.");
   const query = new URLSearchParams({ site, wait: String(wait) });
   const exclude = new Set(skip);
   if (skipUsed) for (const key of await usedKeys()) exclude.add(key);
   for (const key of exclude) query.append("exclude", key);
-  return ask(`/v1/code?${query}`, settings);
+  return ask(`/v1/code?${query}`);
 }
 
 // Senders the user chose to trust for a site, as { "site.example": ["sender.example"] }.

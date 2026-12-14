@@ -40,6 +40,12 @@ class Finder:
         self._lock = threading.Lock()
         self._last: tuple[float, list[Message], dict[str, str]] | None = None
 
+    def reload(self) -> None:
+        """Take up the account list again after a mailbox was added or removed."""
+        with self._lock:
+            self.sources = [sources.build(account, self.config) for account in self.config["accounts"]]
+            self._last = None
+
     def _read_all(self, since: float) -> tuple[list[Message], dict[str, str]]:
         """Recent messages from every mailbox, plus the mailboxes that failed and why."""
         with self._lock:

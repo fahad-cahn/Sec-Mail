@@ -2,12 +2,14 @@ import {
   ageText,
   fetchCode,
   getRecent,
+  getSettings,
   getStatus,
   isTrusted,
   linkHost,
   markUsed,
   problemsText,
   siteOf,
+  startService,
   updateIfChanged,
 } from "./lib.js";
 
@@ -15,8 +17,9 @@ const $ = (id) => document.getElementById(id);
 let tab;
 let site = "";
 let current;
+let shownAt = 0; // when `current` was shown, to keep its age ticking
 
-const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "copy", "again"];
+const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "copyLink", "copy", "again"];
 function showOnly(...ids) {
   for (const id of PARTS) $(id).hidden = !ids.includes(id);
 }
@@ -29,14 +32,15 @@ function say(text, tone = "muted") {
 function fail(title, text = "") {
   $("problemTitle").textContent = title;
   $("problemText").textContent = text;
-  const needsSetup = /not set up|token/i.test(title + text);
-  showOnly("problem", needsSetup ? "setup" : "again");
+  const all = title + text;
+  const action = /stopped/i.test(all) ? "start" : /not set up|token/i.test(all) ? "setup" : "again";
+  showOnly("problem", action);
   $("again").textContent = "Try again";
   $("again").className = "primary wide";
 }
 
-// A round badge for a sender: the site's own icon when the email comes from
-// the site that is open, otherwise the sender's initial on a colour of its own.
+// A badge for a sender: the site's own icon when the email comes from the
+// site that is open, otherwise the sender's initial on a colour of its own.
 function avatar(element, name, iconUrl) {
   element.replaceChildren();
   element.style.background = "";
@@ -52,7 +56,7 @@ function avatar(element, name, iconUrl) {
   element.classList.remove("has-icon");
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  element.style.background = `hsl(${hash} 55% 42%)`;
+  element.style.background = `hsl(${hash} 52% 42%)`;
   element.textContent = (name.trim()[0] ?? "?").toUpperCase();
 }
 
@@ -60,25 +64,42 @@ const senderName = (item) => item.sender_name || item.sender_email.split("@")[0]
 
 // The code, one character per cell, like the boxes it is going into.
 function showCode(code) {
-  const cells = [...code].map((char) => {
+  const cells = [...code].map((char, i) => {
     const cell = document.createElement("span");
     cell.textContent = char;
+    cell.style.setProperty("--i", i);
     return cell;
   });
   $("code").replaceChildren(...cells);
-  $("code").classList.toggle("long", code.length > 8);
+  $("code").className = code.length > 8 ? "cells long" : "cells";
 }
 
-async function copy(code = current.code) {
+async function copy(text, done = "Copied") {
   try {
-    await navigator.clipboard.writeText(code);
-    say("Copied", "ok");
+    await navigator.clipboard.writeText(text);
+    say(done, "ok");
     return true;
   } catch {
     say("Could not copy", "warn");
     return false;
   }
 }
+
+async function copyCode() {
+  if (!(await copy(current.code))) return;
+  // The cells turn green and hop, one after the other.
+  $("code").classList.remove("copied");
+  void $("code").offsetWidth;
+  $("code").classList.add("copied");
+  setTimeout(() => $("code").classList.remove("copied"), 1100);
+}
+
+function tick() {
+  if (!current || $("result").hidden) return;
+  const age = current.age_seconds + Math.round((Date.now() - shownAt) / 1000);
+  $("when").textContent = `${ageText(age)} · ${current.account}`;
+}
+setInterval(tick, 1000);
 
 async function load(skipUsed) {
   showOnly("waiting");
@@ -87,17 +108,17 @@ async function load(skipUsed) {
     const host = result.link ? linkHost(result.link) : "";
     if (!result.code && !host) {
       const failed = problemsText(result.problems).trim();
-      fail("No new code yet", failed || "Nothing with a code or a sign-in link arrived in the last 10 minutes.");
+      fail("No new code yet", failed || "Nothing with a code or a link arrived in the last 10 minutes.");
       return;
     }
 
     current = result;
+    shownAt = Date.now();
     const trusted = await isTrusted(site, result);
     const canFill = trusted && Boolean(tab?.id);
     avatar($("avatar"), senderName(result), trusted ? tab?.favIconUrl : "");
     $("fromName").textContent = senderName(result);
     $("fromEmail").textContent = result.sender_email;
-    $("when").textContent = `${ageText(result.age_seconds)} · ${result.account}`;
     $("match").hidden = !site;
     $("match").textContent = trusted ? "Matches this site" : "Different sender";
     $("match").className = trusted ? "pill good" : "pill caution";
@@ -111,20 +132,22 @@ async function load(skipUsed) {
       showCode(result.code);
       showOnly("result", "copy", "again", ...(canFill ? ["fill"] : []));
       $("copy").className = canFill ? "" : "primary";
-      await copy();
+      await copyCode();
     } else {
       const verify = result.link_kind === "verify";
       $("linkTitle").textContent = verify ? "Verification link" : "Sign-in link";
       $("linkhost").textContent = host;
       $("open").textContent = verify ? "Verify email" : "Open sign-in link";
       $("open").title = result.link;
-      showOnly("result", "open", "again");
+      showOnly("result", "open", "copyLink", "again");
     }
+    tick();
     await markUsed(result.key);
   } catch (error) {
     fail(error.message.split(". ")[0], error.message.split(". ").slice(1).join(". "));
   } finally {
     showRecent();
+    showStatus();
   }
 }
 
@@ -136,8 +159,9 @@ async function showRecent() {
     );
     $("recent").hidden = items.length === 0;
     $("recentList").replaceChildren(
-      ...items.map((item) => {
+      ...items.map((item, i) => {
         const row = document.createElement("li");
+        row.style.animationDelay = `${i * 40}ms`;
         const badge = document.createElement("span");
         badge.className = "avatar small";
         avatar(badge, senderName(item));
@@ -188,7 +212,7 @@ async function showStatus() {
         : `${working.length} of ${accounts.length} mailboxes connected`;
     $("service").className = allFine ? "state good" : "state caution";
   } catch {
-    $("service").textContent = "Service not running";
+    $("service").textContent = (await getSettings()).paused ? "Mailcode is stopped" : "Service not running";
     $("service").className = "state caution";
   }
   if (!site) return;
@@ -204,8 +228,9 @@ async function showStatus() {
   }
 }
 
-$("code").addEventListener("click", () => copy());
-$("copy").addEventListener("click", () => copy());
+$("code").addEventListener("click", copyCode);
+$("copy").addEventListener("click", copyCode);
+$("copyLink").addEventListener("click", () => copy(current.link, "Link copied"));
 $("again").addEventListener("click", () => load(true));
 $("fill").addEventListener("click", async () => {
   const answer = await chrome.runtime.sendMessage({
@@ -221,8 +246,17 @@ $("open").addEventListener("click", async () => {
   await chrome.tabs.create({ url: current.link });
   window.close();
 });
+$("start").addEventListener("click", async () => {
+  $("start").disabled = true;
+  await startService();
+  $("start").disabled = false;
+  load(false);
+});
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+// The waiting cells shimmer one after the other.
+[...document.querySelectorAll(".cells.ghost span")].forEach((cell, i) => cell.style.setProperty("--i", i));
 
 if (await updateIfChanged()) {
   // A newer version is in the folder: the extension restarts itself, which closes this popup.
@@ -233,6 +267,5 @@ if (await updateIfChanged()) {
   site = siteOf(tab?.url ?? "");
   $("site").hidden = !site;
   $("site").textContent = site.replace(/^www\./, "");
-  showStatus();
   load(false);
 }
