@@ -1,6 +1,7 @@
 """Look through every mailbox for the code the browser is waiting for."""
 
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -11,6 +12,8 @@ from mailcode.match import match_level
 from mailcode.sources import Message, SourceError
 
 POLL_SECONDS = 3
+# Several tabs may be waiting at once; one look at the mailboxes serves them all.
+SHARE_SECONDS = 2.5
 log = logging.getLogger("mailcode")
 
 
@@ -33,9 +36,19 @@ class Finder:
         self._pool = ThreadPoolExecutor(max_workers=max(4, len(self.sources)))
         # Codes already worked out, so an email is only parsed once.
         self._codes: dict[str, tuple[str | None, str | None]] = {}
+        self._lock = threading.Lock()
+        self._last: tuple[float, list[Message], dict[str, str]] | None = None
 
     def _read_all(self, since: float) -> tuple[list[Message], dict[str, str]]:
         """Recent messages from every mailbox, plus the mailboxes that failed and why."""
+        with self._lock:
+            if self._last is None or time.time() - self._last[0] > SHARE_SECONDS:
+                window = time.time() - self.config["max_age_minutes"] * 60
+                self._last = (time.time(), *self._read_mailboxes(window))
+            _, messages, problems = self._last
+        return [m for m in messages if m.received >= since], problems
+
+    def _read_mailboxes(self, since: float) -> tuple[list[Message], dict[str, str]]:
 
         def read(source):
             try:
@@ -54,6 +67,11 @@ class Finder:
         return messages, problems
 
     def _best(self, messages: list[Message], site: str, exclude: set[str]) -> Found | None:
+        found = self._all(messages, site, exclude)
+        return found[0] if found else None
+
+    def _all(self, messages: list[Message], site: str, exclude: set[str]) -> list[Found]:
+        """Every code or sign-in link in `messages`, best first."""
         found = []
         for message in messages:
             key = f"{message.account}:{message.id}"
@@ -69,7 +87,7 @@ class Finder:
                 found.append(Found(code, link, message, level))
         # A sender that fits the site wins, then a code over a link, then the newest email.
         found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
-        return found[0] if found else None
+        return found
 
     def find(self, site: str, wait: float, exclude: set[str]) -> tuple[Found | None, dict[str, str]]:
         """The best code for `site`, waiting up to `wait` seconds for a fresh email.
@@ -87,6 +105,13 @@ class Finder:
             if is_fresh or now + POLL_SECONDS > deadline:
                 return best, problems
             time.sleep(POLL_SECONDS)
+
+    def recent(self, site: str, limit: int = 6) -> list[Found]:
+        """The codes and sign-in links of the last few minutes, newest first."""
+        messages, _ = self._read_all(time.time() - self.config["max_age_minutes"] * 60)
+        found = self._all(messages, site, set())
+        found.sort(key=lambda f: f.message.received, reverse=True)
+        return found[:limit]
 
     def status(self) -> dict[str, str]:
         """Each mailbox and whether it can be read right now ('ok' or the reason)."""

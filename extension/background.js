@@ -41,24 +41,20 @@ async function resolve(tab, { auto, watching = 0, skip = [] }) {
 
   if (result.code) {
     const trusted = await isTrusted(site, result);
-    const shown = { code: result.code, sender: senderDomain(result), text: from };
+    // The page reports back once it has shown the code ("mailcode-used"); only
+    // then is the email passed over next time. A page that was closed while
+    // waiting must not use a code up.
+    const shown = { code: result.code, key: result.key, sender: senderDomain(result), text: from };
     if (auto) {
       // Unasked, the clipboard is left alone and only a fresh code counts.
       if (result.age_seconds > FRESH_SECONDS) return { kind: "silent", skip: result.key };
-      if (trusted) {
-        await markUsed(result.key);
-        return { kind: "code", copied: false, ...shown };
-      }
+      if (trusted) return { kind: "code", copied: false, ...shown };
       // Another sender: only when the email arrived while this page was
       // already waiting for a code, which ties the two together.
-      if (result.age_seconds <= watching + 15) {
-        await markUsed(result.key);
-        return { kind: "show", copied: false, ...shown };
-      }
+      if (result.age_seconds <= watching + 15) return { kind: "show", copied: false, ...shown };
       return { kind: "silent", skip: result.key };
     }
     const copied = await copyInBackground(result.code);
-    await markUsed(result.key);
     return { kind: trusted ? "code" : "show", copied, ...shown };
   }
 
@@ -139,6 +135,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const from = String(message.sender ?? "");
     if (site && /^[a-z0-9.-]+$/.test(from)) trustSender(site, from).then(() => reply(true));
     else reply(false);
+    return true;
+  }
+
+  if (type === "mailcode-used" && sender.tab) {
+    markUsed(String(message.key ?? "")).then(() => reply(true));
     return true;
   }
 

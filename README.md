@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.3).** Built for one person's own computer.
+> **Status: early version (v0.4).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -61,10 +61,10 @@ Add `-Remove` to turn that off again. To run it in a visible window instead, use
 
 ## Use
 
-- **Automatically:** while a sign-in page shows an empty code field, Mailcode waits up to 3 minutes for the email. When it arrives, the code appears in a small card at the top right for 30 seconds, and is filled in when the sender is trusted for that site.
+- **Automatically:** while a page shows an empty code field, or says it has emailed you a code, Mailcode waits up to 3 minutes for the email. When it arrives, the code appears in a small card at the top right for 30 seconds, and is filled in when the sender is trusted for that site. If there is no field to type it into, it is copied instead.
 - **The button next to the code field:** click it to get the code when nothing was filled in by itself.
 - **Alt+Shift+O:** the same as the button, from the keyboard. Set or change it at `chrome://extensions/shortcuts`.
-- **Toolbar icon:** shows the code and who sent it, and copies it. **Next** moves on to the next email.
+- **Toolbar icon:** shows the code and who sent it, and copies it. **Next** moves on to the next email, and the other codes of the last 10 minutes are listed underneath. The bottom line says whether the service is running and what Mailcode sees on the page.
 - **Sign-in links:** when the email has a "click to sign in" link instead of a code, Mailcode shows where the link goes and opens it when you click. Links are never opened by themselves.
 
 The button and the automatic watching can each be switched off in the extension's settings.
@@ -95,7 +95,7 @@ site. Trusted senders are listed, and can be removed, in the settings.
 
 - Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown and you copy it by hand.
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
-- Code fields inside embedded frames are not detected.
+- Code fields inside embedded frames (a sign-in box loaded from another address) are not detected.
 - Chrome and Edge only for now.
 
 ## Tests

@@ -37,6 +37,12 @@ export async function getStatus(settings) {
   return ask("/v1/status", settings ?? (await getSettings()));
 }
 
+// The codes and sign-in links of the last few minutes, newest first.
+export async function getRecent(site) {
+  const { items } = await ask(`/v1/recent?${new URLSearchParams({ site })}`, await getSettings());
+  return items;
+}
+
 // Emails already handed out in this browser session, so asking again brings the next one.
 async function usedKeys() {
   return (await chrome.storage.session.get({ used: [] })).used;

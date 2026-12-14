@@ -36,9 +36,51 @@
       .filter(Boolean)
       .join(" ");
 
+  // Every input on the page, including those inside components that keep
+  // their insides in an open shadow root.
+  let shadowHosts = [];
+  let shadowHostsAt = 0;
+  function findShadowHosts(scope, found = []) {
+    for (const el of scope.querySelectorAll("*")) {
+      if (el.shadowRoot && el.localName !== "mailcode-ui") {
+        found.push(el);
+        findShadowHosts(el.shadowRoot, found);
+      }
+    }
+    return found;
+  }
+  function allInputs() {
+    // Walking every element is the costly part, so the list of components is
+    // only refreshed every two seconds.
+    if (Date.now() - shadowHostsAt > 2000) {
+      shadowHosts = findShadowHosts(document);
+      shadowHostsAt = Date.now();
+    }
+    const found = [...document.querySelectorAll("input")];
+    for (const host of shadowHosts) {
+      if (host.isConnected) found.push(...host.shadowRoot.querySelectorAll("input"));
+    }
+    return found;
+  }
+
+  // What a page says when it has just emailed a code.
+  const WORDING =
+    /(verification|security|confirmation|authentication|login|log-in|sign-?in|one-?time|\d-?digit|unique)\s+(code|pin)|enter (the|your|this)?\s*code|code (we|was|has been) (sent|emailed)|(sent|emailed) (you )?(a|an|the|your)\s+(\w+\s)?code|check your (e-?mail|inbox)|verify (your|it.s)|bestätigungscode|sicherheitscode|code eingeben|code gesendet|einmalcode/i;
+  let wordingChecked = 0;
+  let wordingFound = false;
+  // Does the page read like "we emailed you a code"? Looked at no more than
+  // every 1.5 seconds, since reading a whole page's text is not free.
+  function pageAsksForCode() {
+    if (Date.now() - wordingChecked < 1500) return wordingFound;
+    wordingChecked = Date.now();
+    const text = `${document.title} ${(document.body?.innerText ?? "").slice(0, 8000)}`;
+    wordingFound = WORDING.test(text);
+    return wordingFound;
+  }
+
   // Returns { field, boxes } or null. `boxes` is set for a row of one-character inputs.
   function findField() {
-    const inputs = [...document.querySelectorAll("input")].filter(usable);
+    const inputs = allInputs().filter(usable);
 
     const marked = inputs.find((el) => el.autocomplete === "one-time-code");
     if (marked && marked.maxLength !== 1) return { field: marked };
@@ -56,7 +98,28 @@
         return pattern.test(label) && !UNWANTED.test(label);
       });
     const field = named(STRONG, inputs) ?? named(WEAK, inputs.filter((el) => el.type !== "password"));
-    return field ? { field } : null;
+    if (field) return { field };
+
+    // Nothing names the field. On a page that talks about an emailed code,
+    // the one text box the cursor is in, or the only one there is, is it.
+    if (pageAsksForCode()) {
+      const plain = inputs.filter(
+        (el) =>
+          el.type !== "password" &&
+          !/e-?mail|user|name|search|phone|tel/i.test(`${labelOf(el)} ${el.autocomplete}`) &&
+          !UNWANTED.test(labelOf(el)),
+      );
+      const focused = plain.find((el) => el === deepActive());
+      if (focused) return { field: focused };
+      if (plain.length === 1) return { field: plain[0] };
+    }
+    return null;
+  }
+
+  function deepActive() {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
   }
 
   const isEmpty = (target) => (target.boxes ?? [target.field]).every((el) => el.value === "");
@@ -72,7 +135,7 @@
     let target = findField();
     if (!target) {
       // Asked for by hand: the field the cursor is in will do.
-      const focused = document.activeElement;
+      const focused = deepActive();
       if (usable(focused) && focused.type !== "password") target = { field: focused };
     }
     if (!target) return false;
@@ -124,8 +187,8 @@
       @keyframes pulse { 50% { opacity: .35; } }
 
       #card {
-        position: fixed; top: 12px; right: 12px; width: 300px; max-width: calc(100vw - 24px);
-        display: none; padding: 12px 14px 0; border-radius: 12px; overflow: hidden;
+        position: fixed; top: 10px; right: 10px; width: 264px; max-width: calc(100vw - 20px);
+        display: none; padding: 10px 12px 0; border-radius: 12px; overflow: hidden;
         background: #16181d; color: #f2f4f8; border: 1px solid #2e333d;
         box-shadow: 0 10px 34px rgba(0,0,0,.36); font-size: 13px; line-height: 1.45;
       }
@@ -139,8 +202,8 @@
       }
       #close:hover { color: #fff; }
       #code {
-        display: none; margin-top: 8px; padding: 8px; border-radius: 8px; background: #20242c;
-        font: 650 26px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        display: none; margin-top: 8px; padding: 6px; border-radius: 8px; background: #20242c;
+        font: 650 22px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
         letter-spacing: .14em; text-align: center; user-select: all;
       }
       #detail { color: #b6bcc8; white-space: pre-line; overflow-wrap: anywhere; margin-top: 8px; font-size: 12.5px; }
@@ -153,7 +216,7 @@
       #actions #primary { background: #5b7cf0; border-color: transparent; color: #fff; }
       #actions #primary:hover { background: #6f8cf3; }
       #actions button:focus-visible, #close:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
-      #timer { height: 3px; margin: 12px -14px 0; background: #5b7cf0; transform-origin: left; }
+      #timer { height: 3px; margin: 10px -12px 0; background: #5b7cf0; transform-origin: left; }
       #card[data-tone="good"] #timer { background: #22c55e; }
       #card[data-tone="warn"] #timer { background: #f59e0b; }
       @keyframes drain { to { transform: scaleX(0); } }
@@ -231,7 +294,8 @@
   let busy = false; // a request the user asked for is running
   let watching = false; // a background wait for the email is running
   let wantedNow = false; // the user asked while a background wait was running
-  const watched = new WeakSet();
+  const watched = new WeakSet(); // code fields a wait was already started for
+  const wordingWatched = new Set(); // page addresses a wait was started for by their wording
   const skipped = []; // emails the background wait already looked at and passed over
 
   function placeButton() {
@@ -264,8 +328,14 @@
     anchor = found ? (found.boxes ? found.boxes.at(-1) : found.field) : null;
     if (found) mount();
     placeButton();
-    if (found && settings.autoFill && !watched.has(found.field) && isEmpty(found)) {
+    if (!settings.autoFill || watching) return;
+    // Start waiting for the email when a new empty code field shows up, or
+    // when the page starts talking about an emailed code (once per address).
+    if (found && !watched.has(found.field) && isEmpty(found)) {
       watched.add(found.field);
+      watch();
+    } else if (!found && !wordingWatched.has(location.href) && pageAsksForCode()) {
+      wordingWatched.add(location.href);
       watch();
     }
   }
@@ -280,18 +350,31 @@
 
   function apply(delivery) {
     const copyAction = (code) => ({ label: "Copy", run: (button) => copy(code, button) });
+    // Tell the background worker this email's code has now been shown.
+    if (delivery.key && (delivery.kind === "code" || delivery.kind === "show")) {
+      chrome.runtime.sendMessage({ type: "mailcode-used", key: delivery.key }).catch(() => {});
+    }
 
     if (delivery.kind === "code") {
       const filled = fillCode(delivery.code);
-      const did = [filled && "filled in", delivery.copied && "copied"].filter(Boolean).join(" and ");
-      card({
-        title: did ? `Code ${did}` : "Your code",
-        code: delivery.code,
-        detail: delivery.text,
-        tone: "good",
-        seconds: SHOW_SECONDS,
-        actions: delivery.copied ? [] : [copyAction(delivery.code)],
-      });
+      const show = (copied) => {
+        const did = [filled && "filled in", copied && "copied"].filter(Boolean).join(" and ");
+        card({
+          title: did ? `Code ${did}` : "Your code",
+          code: delivery.code,
+          detail: delivery.text,
+          tone: "good",
+          seconds: SHOW_SECONDS,
+          actions: copied ? [] : [copyAction(delivery.code)],
+        });
+      };
+      show(delivery.copied);
+      // Nowhere to type it and not copied yet: copy it, so one paste finishes the job.
+      if (!filled && !delivery.copied) {
+        chrome.runtime
+          .sendMessage({ type: "mailcode-copy-text", text: delivery.code })
+          .then((copied) => copied === true && show(true), () => {});
+      }
       setState("done");
       return { filled };
     }
@@ -387,7 +470,9 @@
           continue;
         }
         const target = findField();
-        if (!target || !isEmpty(target)) break; // the field went away, or the user is typing
+        if (target && !isEmpty(target)) break; // the user is typing the code already
+        if (!target && !pageAsksForCode()) break; // the page moved on
+        if (target) watched.add(target.field);
         if (ui("button").dataset.state !== "busy") setState("watching");
         const delivery = await chrome.runtime.sendMessage({
           type: "mailcode-grab",
@@ -427,6 +512,9 @@
     } else if (message?.type === "mailcode-apply") {
       mount();
       reply(apply(message.delivery));
+    } else if (message?.type === "mailcode-status") {
+      // For the popup: what Mailcode sees on this page.
+      reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching });
     }
   });
 

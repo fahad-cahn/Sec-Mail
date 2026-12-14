@@ -1,9 +1,10 @@
 """The local service the browser extension talks to.
 
-It listens on this computer only (127.0.0.1) and answers two questions:
+It listens on this computer only (127.0.0.1) and answers three questions:
 
     GET /v1/status                   which mailboxes are connected
     GET /v1/code?site=example.com    the fresh sign-in code, if there is one
+    GET /v1/recent?site=example.com  the codes of the last few minutes
 
 Every request needs the pairing token. Requests from web pages are refused,
 so a site you visit cannot ask for your codes.
@@ -77,8 +78,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"accounts": self.finder.status()})
         elif url.path == "/v1/code":
             self._code(query)
+        elif url.path == "/v1/recent":
+            site = query.get("site", [""])[0][:255]
+            self._send(200, {"items": [self._describe(f) for f in self.finder.recent(site)]})
         else:
             self._send(404, {"error": "not_found"})
+
+    @staticmethod
+    def _describe(found) -> dict:
+        message = found.message
+        return {
+            "code": found.code,
+            "link": found.link,
+            "key": found.key,
+            "account": message.account,
+            "sender_name": message.sender_name,
+            "sender_email": message.sender_email,
+            "subject": message.subject,
+            "age_seconds": max(0, int(time.time() - message.received)),
+            "site_match": found.site_match,
+        }
 
     def _code(self, query: dict) -> None:
         site = query.get("site", [""])[0][:255]
@@ -91,22 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         if not found:
             self._send(200, {"code": None, "link": None, "problems": problems})
             return
-        message = found.message
-        self._send(
-            200,
-            {
-                "code": found.code,
-                "link": found.link,
-                "key": found.key,
-                "account": message.account,
-                "sender_name": message.sender_name,
-                "sender_email": message.sender_email,
-                "subject": message.subject,
-                "age_seconds": max(0, int(time.time() - message.received)),
-                "site_match": found.site_match,
-                "problems": problems,
-            },
-        )
+        self._send(200, {**self._describe(found), "problems": problems})
 
 
 class Server(ThreadingHTTPServer):
@@ -114,6 +118,12 @@ class Server(ThreadingHTTPServer):
     # port instead of failing. One copy at a time.
     allow_reuse_address = False
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # A tab that was closed while waiting drops its connection; that is not a problem.
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        log.exception("A request failed")
 
 
 def make_server(config: dict) -> ThreadingHTTPServer:
