@@ -1,4 +1,4 @@
-import { DEFAULT_ADDRESS, getSettings, getStatus } from "./lib.js";
+import { DEFAULT_ADDRESS, getSettings, getStatus, trustedSenders, untrustSender } from "./lib.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +55,38 @@ $("token").value = settings.token;
 $("pageButton").checked = settings.pageButton;
 $("autoFill").checked = settings.autoFill;
 if (settings.token) test();
+
+async function showTrusted() {
+  const list = $("trusted");
+  const rows = Object.entries(await trustedSenders()).flatMap(([site, senders]) =>
+    senders.map((sender) => [site, sender]),
+  );
+  if (!rows.length) {
+    const none = document.createElement("li");
+    none.textContent = "None yet.";
+    none.className = "muted";
+    list.replaceChildren(none);
+    return;
+  }
+  list.replaceChildren(
+    ...rows.map(([site, sender]) => {
+      const item = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = `${sender} on ${site}`;
+      const remove = document.createElement("button");
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Stop trusting ${sender} on ${site}`);
+      remove.addEventListener("click", async () => {
+        await untrustSender(site, sender);
+        showTrusted();
+      });
+      item.append(text, remove);
+      return item;
+    }),
+  );
+}
+showTrusted();
+chrome.storage.onChanged.addListener((changes) => changes.trustedSenders && showTrusted());
 
 const commands = await chrome.commands.getAll();
 const keys = commands.find((command) => command.name === "grab-code")?.shortcut;

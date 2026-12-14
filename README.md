@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.2).** Built for one person's own computer.
+> **Status: early version (v0.3).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -61,34 +61,39 @@ Add `-Remove` to turn that off again. To run it in a visible window instead, use
 
 ## Use
 
-- **Automatically:** when a sign-in page shows a code field and a matching email arrives, the code is filled in for you.
+- **Automatically:** while a sign-in page shows an empty code field, Mailcode waits up to 3 minutes for the email. When it arrives, the code appears in a small card at the top right for 30 seconds, and is filled in when the sender is trusted for that site.
 - **The button next to the code field:** click it to get the code when nothing was filled in by itself.
 - **Alt+Shift+O:** the same as the button, from the keyboard. Set or change it at `chrome://extensions/shortcuts`.
 - **Toolbar icon:** shows the code and who sent it, and copies it. **Next** moves on to the next email.
 - **Sign-in links:** when the email has a "click to sign in" link instead of a code, Mailcode shows where the link goes and opens it when you click. Links are never opened by themselves.
 
-The button and the automatic filling can each be switched off in the extension's settings.
+The button and the automatic watching can each be switched off in the extension's settings.
 
 ### What gets filled in, and when
 
 | The email's sender is… | By itself | When you ask |
 |---|---|---|
-| on the same domain as the page, code under 3 minutes old | filled in | filled in and copied |
-| on the same domain, older code | nothing | filled in and copied |
-| anyone else | nothing | copied only, with a warning naming the sender |
+| on the same domain as the page, code under 3 minutes old | shown and filled in | shown, filled in and copied |
+| on the same domain, older code | nothing | shown, filled in and copied |
+| anyone else, email arrived while the page was waiting | shown with a warning, not filled in | shown with a warning and copied, not filled in |
+| anyone else, older email | nothing | shown with a warning and copied, not filled in |
+
+Some sites send their codes from another domain. The warning card has an
+**Always fill from … here** button for that: it trusts that sender for that one
+site. Trusted senders are listed, and can be removed, in the settings.
 
 ## Safety
 
 - The service listens on `127.0.0.1` only, needs the pairing token on every request, and refuses requests that come from web pages.
-- A code is **filled in** only when the email's sender is on the same domain as the page. Otherwise it is only copied, with a warning that names the sender, and the code itself is never put into the page, so a look-alike page is not handed a real code.
-- The extension runs on every page so it can spot code fields. It only looks at the page's input fields, and its own button and notices are sealed off from the page.
+- A code is **filled in** only when the email's sender is on the same domain as the page, or is a sender you trusted for that site. Otherwise it is only shown, with a warning that names the sender, so a look-alike page is not handed a real code.
+- The extension runs on every page so it can spot code fields. It only looks at the page's input fields. Its own button and card sit in a sealed part of the page that the page's scripts cannot read, so a code that is shown but not filled in stays out of the page's reach.
 - Mailbox access is read-only (`gmail.readonly`, `Mail.Read`).
 - Everything private is in `receiver/data/` (ignored by git): the pairing token and the mailbox sign-ins. Anyone who can read that folder can read your mail, so keep it on your own computer.
 - To take access back: Google Account → Security → Third-party access, and Microsoft account → Privacy → Apps and services.
 
 ## Limits
 
-- Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). Unusual emails can be missed; then the popup says no code arrived and you copy it by hand.
+- Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown and you copy it by hand.
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
 - Code fields inside embedded frames are not detected.
 - Chrome and Edge only for now.

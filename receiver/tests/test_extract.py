@@ -33,6 +33,43 @@ class FindCode(unittest.TestCase):
     def test_letters_and_digits(self):
         self.check("K7QX2M", "Confirm your email", "Your confirmation code: K7QX2M\nThanks!")
 
+    def test_letters_only_code_in_subject(self):
+        body = (
+            "Verify email and sign in\nThis is your unique code – use it to securely sign in.\nMQXMGD\n"
+            "This code can only be used once and expires after 10 minutes.\n"
+            "Copyright © 1996–2026 Example. Oosterdokskade 163, 1011 DL Amsterdam"
+        )
+        self.check("MQXMGD", "Example – MQXMGD is your verification code", body)
+
+    def test_letters_only_code_alone_on_a_line(self):
+        body = "Hi,\nUse this code to sign in to your account.\n\n   KQZTRW\n\nIt expires in 10 minutes."
+        self.check("KQZTRW", "Sign in to Example", body)
+
+    def test_hyphenated_code(self):
+        body = "Confirm your email address\nYour confirmation code is below.\n\nXP4-9TB\n\nThanks"
+        self.check("XP49TB", "Example confirmation code: XP4-9TB", body)
+
+    def test_capital_words_are_not_codes(self):
+        body = "IMPORTANT\nWe changed our terms. Use the promo code at checkout.\nTHANKS\nEXAMPLE"
+        self.check(None, "News from Example", body)
+        body = "Your code expires soon.\n" + "Other text here. " * 30 + "\nNEWSLETTER\nSUMMER"
+        self.check(None, "Hello", body)
+
+    def test_letters_only_code_after_colon(self):
+        self.check("QWZKPL", "Sign in", "Hello,\nYour login code: QWZKPL\nIt expires soon.")
+        self.check(None, "Sign in", "The code below is needed. PLEASE do not share your code WITH anyone.")
+
+    def test_number_in_subject_code_word_in_body(self):
+        self.check("229731", "Use 229731 to sign in", "This code expires in 5 minutes. Did you sign in?")
+        self.check(None, "Order 4821377 shipped", "Use promo code at checkout next time.")
+
+    def test_german_and_english_together(self):
+        body = (
+            "Bitte verwenden Sie den unten stehenden Code.\n\nIhr Bestätigungscode: 216232\n\n"
+            "Der Code läuft in 20 Minuten ab.\n\nYour confirmation code: 216232\n\nThe code will expire in 20 minutes."
+        )
+        self.check("216232", "Auslandsportal: Ihr Bestätigungscode / Your confirmation code", body)
+
     def test_german(self):
         self.check("660182", "Ihr Bestätigungscode", "Ihr Bestätigungscode lautet 660182. Er ist 15 Minuten gültig.")
 

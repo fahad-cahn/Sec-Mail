@@ -50,12 +50,44 @@ export async function markUsed(key) {
 
 // The newest code (or sign-in link) for `site`. Waits up to `wait` seconds for
 // the email to arrive. With `skipUsed`, emails already handed out are passed over.
-export async function fetchCode(site, { wait = 30, skipUsed = false } = {}) {
+export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [] } = {}) {
   const settings = await getSettings();
   if (!settings.token) throw new Error("Not set up yet. Open the settings and paste the token.");
   const query = new URLSearchParams({ site, wait: String(wait) });
-  if (skipUsed) for (const key of await usedKeys()) query.append("exclude", key);
+  const exclude = new Set(skip);
+  if (skipUsed) for (const key of await usedKeys()) exclude.add(key);
+  for (const key of exclude) query.append("exclude", key);
   return ask(`/v1/code?${query}`, settings);
+}
+
+// Senders the user chose to trust for a site, as { "site.example": ["sender.example"] }.
+export async function trustedSenders() {
+  return (await chrome.storage.local.get({ trustedSenders: {} })).trustedSenders;
+}
+
+export async function trustSender(site, sender) {
+  const all = await trustedSenders();
+  all[site] = [...new Set([...(all[site] ?? []), sender])];
+  await chrome.storage.local.set({ trustedSenders: all });
+}
+
+export async function untrustSender(site, sender) {
+  const all = await trustedSenders();
+  all[site] = (all[site] ?? []).filter((s) => s !== sender);
+  if (!all[site].length) delete all[site];
+  await chrome.storage.local.set({ trustedSenders: all });
+}
+
+export function senderDomain(result) {
+  return (result.sender_email ?? "").split("@").pop().toLowerCase();
+}
+
+// May this email's code be typed into a page on `site`? Yes when the sender is
+// on the site's own domain, or the user said so for this site and sender.
+export async function isTrusted(site, result) {
+  if (result.site_match >= SAME_DOMAIN) return true;
+  if (!site) return false;
+  return ((await trustedSenders())[site] ?? []).includes(senderDomain(result));
 }
 
 export function siteOf(url) {

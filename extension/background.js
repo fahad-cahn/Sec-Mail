@@ -3,66 +3,66 @@
 // A page asks (through the content script, the shortcut or the popup); this
 // worker gets the code from the local service and answers with a "delivery":
 //
-//   { kind: "code", code, copied, text }   fill `code` in; the sender is this site
-//   { kind: "copied", text, good }         copied only; the code is NOT given to the page
-//   { kind: "link", host, text }           the email has a sign-in link instead of a code
-//   { kind: "none", text }                 nothing arrived, or something went wrong
-//   { kind: "silent" }                     automatic check found nothing worth showing
+//   { kind: "code", code, copied, text }          fill `code` in: the sender is trusted for this site
+//   { kind: "show", code, copied, sender, text }  show `code` but do not fill it: the sender is not this site
+//   { kind: "link", host, text }                  the email has a sign-in link instead of a code
+//   { kind: "none", text }                        nothing arrived, or something went wrong
+//   { kind: "silent", skip? }                     a background check found nothing worth showing
 //
-// A code only ever reaches a page whose site matches the email's sender.
+// A code is only typed into a page when the email's sender is on that site's
+// domain, or the user chose to trust that sender for that site. A code that is
+// only shown sits in the extension's own sealed part of the page.
 
 import {
   FRESH_SECONDS,
-  SAME_DOMAIN,
   ageText,
   copyInBackground,
   fetchCode,
+  isTrusted,
   linkHost,
   markUsed,
   problemsText,
+  senderDomain,
   senderText,
   siteOf,
+  trustSender,
 } from "./lib.js";
 
-async function resolve(tab, { auto }) {
+async function resolve(tab, { auto, watching = 0, skip = [] }) {
   const site = siteOf(tab.url ?? "");
   let result;
   try {
-    result = await fetchCode(site, { wait: auto ? 20 : 30, skipUsed: true });
+    result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip });
   } catch (error) {
     return auto ? { kind: "silent" } : { kind: "none", text: error.message };
   }
 
   const from = result.sender_email ? `From ${senderText(result)}, ${ageText(result.age_seconds)}` : "";
-  const trusted = result.site_match >= SAME_DOMAIN;
 
   if (result.code) {
+    const trusted = await isTrusted(site, result);
+    const shown = { code: result.code, sender: senderDomain(result), text: from };
     if (auto) {
-      // Unasked, only the clear case is acted on, and the clipboard is left alone.
-      if (!trusted || result.age_seconds > FRESH_SECONDS) return { kind: "silent" };
-      await markUsed(result.key);
-      return { kind: "code", code: result.code, copied: false, text: from };
+      // Unasked, the clipboard is left alone and only a fresh code counts.
+      if (result.age_seconds > FRESH_SECONDS) return { kind: "silent", skip: result.key };
+      if (trusted) {
+        await markUsed(result.key);
+        return { kind: "code", copied: false, ...shown };
+      }
+      // Another sender: only when the email arrived while this page was
+      // already waiting for a code, which ties the two together.
+      if (result.age_seconds <= watching + 15) {
+        await markUsed(result.key);
+        return { kind: "show", copied: false, ...shown };
+      }
+      return { kind: "silent", skip: result.key };
     }
     const copied = await copyInBackground(result.code);
-    if (trusted) {
-      await markUsed(result.key);
-      return { kind: "code", code: result.code, copied, text: from };
-    }
-    if (!copied) {
-      return {
-        kind: "none",
-        text: `A code arrived, but it could not be copied. Click the Mailcode icon to see it.\n${from}`,
-      };
-    }
     await markUsed(result.key);
-    return {
-      kind: "copied",
-      good: false,
-      text: `Code copied, but not filled in: the sender is not this site. Check before you paste.\n${from}`,
-    };
+    return { kind: trusted ? "code" : "show", copied, ...shown };
   }
 
-  if (auto) return { kind: "silent" };
+  if (auto) return { kind: "silent", skip: result.key };
 
   const host = result.link ? linkHost(result.link) : "";
   if (host) {
@@ -104,15 +104,22 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
+  const type = message?.type;
 
-  if (message?.type === "mailcode-grab" && sender.tab) {
-    resolve(sender.tab, { auto: message.auto === true }).then(reply, (error) =>
-      reply({ kind: message.auto ? "silent" : "none", text: String(error?.message ?? error) }),
+  if (type === "mailcode-grab" && sender.tab) {
+    const auto = message.auto === true;
+    const options = {
+      auto,
+      watching: Number(message.watching) || 0,
+      skip: Array.isArray(message.skip) ? message.skip.slice(-30).map(String) : [],
+    };
+    resolve(sender.tab, options).then(reply, (error) =>
+      reply({ kind: auto ? "silent" : "none", text: String(error?.message ?? error) }),
     );
     return true; // the answer comes later
   }
 
-  if (message?.type === "mailcode-open-link" && sender.tab) {
+  if (type === "mailcode-open-link" && sender.tab) {
     const name = `link:${sender.tab.id}`;
     chrome.storage.session.get(name).then(async (stored) => {
       const link = stored[name];
@@ -126,9 +133,23 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
 
+  // "Always fill codes from this sender here", clicked in the page notice.
+  if (type === "mailcode-trust" && sender.tab) {
+    const site = siteOf(sender.tab.url ?? "");
+    const from = String(message.sender ?? "");
+    if (site && /^[a-z0-9.-]+$/.test(from)) trustSender(site, from).then(() => reply(true));
+    else reply(false);
+    return true;
+  }
+
+  if (type === "mailcode-copy-text" && sender.tab) {
+    copyInBackground(String(message.text ?? "").slice(0, 64)).then(reply);
+    return true;
+  }
+
   // From the popup: fill a code the user is looking at into the tab behind it.
   const fromOwnPage = sender.url?.startsWith(chrome.runtime.getURL(""));
-  if (message?.type === "mailcode-fill-tab" && fromOwnPage) {
+  if (type === "mailcode-fill-tab" && fromOwnPage) {
     toPage(message.tabId, {
       type: "mailcode-apply",
       delivery: { kind: "code", code: message.code, copied: true, text: message.text },

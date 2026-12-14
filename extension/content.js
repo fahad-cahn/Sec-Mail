@@ -1,18 +1,22 @@
-// Runs in every page (top frame only). It spots code fields, shows the
-// Mailcode button next to them, and fills in what the background worker hands
-// over. It never talks to the mail service itself, and it is only ever given a
-// code when the email's sender matches this site.
+// Runs in every page (top frame only). It spots code fields, waits for the
+// emailed code, shows it in a small card at the top right, and fills it in
+// when the background worker says the sender is trusted for this site. It
+// never talks to the mail service itself.
 
 (() => {
   if (window.__mailcodeLoaded || window.top !== window) return;
   window.__mailcodeLoaded = true;
 
+  const WATCH_MS = 3 * 60 * 1000; // how long a page keeps waiting for the email
+  const SHOW_SECONDS = 30; // how long a code stays on screen
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
   // ---- Finding the code field ------------------------------------------------
 
-  // Names that clearly mean "one-time code"; these may be filled without asking.
+  // Names that clearly mean "one-time code".
   const STRONG =
     /otp|one.?time|verif|2fa|mfa|two.?factor|passcode|security.?code|auth\w{0,12}.?code|login.?code|sign.?in.?code|confirmation.?code|einmal|bestätigungs/i;
-  // Names that might mean it; these only get the button.
+  // Names that might mean it.
   const WEAK = /code|\bpin\b|token/i;
   const UNWANTED =
     /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt/i;
@@ -32,35 +36,30 @@
       .filter(Boolean)
       .join(" ");
 
-  // Returns { field, boxes, strong } or null. `boxes` is set for a row of
-  // one-character inputs; `strong` says the field is certainly a code field.
+  // Returns { field, boxes } or null. `boxes` is set for a row of one-character inputs.
   function findField() {
     const inputs = [...document.querySelectorAll("input")].filter(usable);
 
     const marked = inputs.find((el) => el.autocomplete === "one-time-code");
-    if (marked && marked.maxLength !== 1) return { field: marked, strong: true };
+    if (marked && marked.maxLength !== 1) return { field: marked };
 
     const single = inputs.filter((el) => el.maxLength === 1);
     if (single.length >= 4 && single.length <= 8) {
       const scope = single[0].form ?? single[0].parentElement?.parentElement ?? document;
       const row = single.filter((el) => scope.contains(el));
-      if (row.length >= 4) return { field: row[0], boxes: row, strong: true };
+      if (row.length >= 4) return { field: row[0], boxes: row };
     }
 
-    const named = (pattern) =>
-      inputs.find((el) => {
+    const named = (pattern, list) =>
+      list.find((el) => {
         const label = labelOf(el);
         return pattern.test(label) && !UNWANTED.test(label);
       });
-    const strong = named(STRONG);
-    if (strong) return { field: strong, strong: true };
-    const weak = inputs.filter((el) => el.type !== "password").find((el) => {
-      const label = labelOf(el);
-      return WEAK.test(label) && !UNWANTED.test(label);
-    });
-    if (weak) return { field: weak, strong: false };
-    return null;
+    const field = named(STRONG, inputs) ?? named(WEAK, inputs.filter((el) => el.type !== "password"));
+    return field ? { field } : null;
   }
+
+  const isEmpty = (target) => (target.boxes ?? [target.field]).every((el) => el.value === "");
 
   function setValue(el, value) {
     // Going through the page's own setter keeps React and similar libraries in step.
@@ -88,7 +87,9 @@
     return true;
   }
 
-  // ---- Our own bit of interface, kept apart from the page's styles ------------
+  // ---- Our own bit of interface, sealed off from the page ----------------------
+  // The shadow root is closed, so the page's own scripts cannot read a code
+  // that is shown here.
 
   const host = document.createElement("mailcode-ui");
   host.style.cssText = "all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;";
@@ -104,11 +105,12 @@
         position: fixed; top: 0; left: 0; width: 26px; height: 26px; padding: 0;
         display: none; align-items: center; justify-content: center;
         border: 0; border-radius: 7px; background: #1f3a8a; color: #fff;
-        box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: background .15s, transform .1s;
+        box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: background .15s;
       }
       #button:hover { background: #2a4db3; }
       #button:active { scale: .94; }
       #button:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
+      #button[data-state="watching"] svg { animation: pulse 1.4s ease-in-out infinite; }
       #button[data-state="busy"] svg, #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
       #button[data-state="busy"]::after {
         content: ""; width: 12px; height: 12px; border-radius: 50%;
@@ -119,72 +121,118 @@
       #button[data-state="failed"] { background: #9a3412; }
       #button[data-state="failed"]::after { content: "!"; font-size: 15px; font-weight: 700; }
       @keyframes spin { to { transform: rotate(360deg); } }
-      #notice {
-        position: fixed; top: 16px; right: 16px; width: max-content; max-width: min(360px, calc(100vw - 32px));
-        display: none; gap: 10px; align-items: flex-start;
-        padding: 12px 14px; border-radius: 12px; background: #16181d; color: #f2f4f8;
-        border-left: 4px solid #5b7cf0; box-shadow: 0 8px 30px rgba(0,0,0,.32);
-        font-size: 13px; line-height: 1.45;
+      @keyframes pulse { 50% { opacity: .35; } }
+
+      #card {
+        position: fixed; top: 12px; right: 12px; width: 300px; max-width: calc(100vw - 24px);
+        display: none; padding: 12px 14px 0; border-radius: 12px; overflow: hidden;
+        background: #16181d; color: #f2f4f8; border: 1px solid #2e333d;
+        box-shadow: 0 10px 34px rgba(0,0,0,.36); font-size: 13px; line-height: 1.45;
       }
-      #notice[data-tone="warn"] { border-left-color: #f59e0b; }
-      #notice[data-tone="good"] { border-left-color: #22c55e; }
-      #title { font-weight: 650; }
-      #detail { color: #b6bcc8; white-space: pre-line; overflow-wrap: anywhere; margin-top: 2px; }
-      #action {
-        display: none; margin-top: 8px; padding: 6px 10px; border-radius: 7px; border: 0;
-        background: #5b7cf0; color: #fff; font-weight: 600; font-size: 12.5px;
-      }
+      #head { display: flex; align-items: center; gap: 7px; color: #b6bcc8; font-size: 12px; font-weight: 600; }
+      #dot { width: 8px; height: 8px; border-radius: 50%; background: #5b7cf0; flex: none; }
+      #card[data-tone="good"] #dot { background: #22c55e; }
+      #card[data-tone="warn"] #dot { background: #f59e0b; }
       #close {
         margin-left: auto; padding: 0 2px; border: 0; background: none; color: #8d94a1;
-        font-size: 16px; line-height: 1;
+        font-size: 17px; line-height: 1;
       }
       #close:hover { color: #fff; }
-      @media (prefers-reduced-motion: reduce) { #button[data-state="busy"]::after { animation-duration: 2.4s; } }
+      #code {
+        display: none; margin-top: 8px; padding: 8px; border-radius: 8px; background: #20242c;
+        font: 650 26px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        letter-spacing: .14em; text-align: center; user-select: all;
+      }
+      #detail { color: #b6bcc8; white-space: pre-line; overflow-wrap: anywhere; margin-top: 8px; font-size: 12.5px; }
+      #actions { display: none; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+      #actions button {
+        padding: 6px 10px; border-radius: 7px; border: 1px solid #3a404c; background: #20242c;
+        color: #f2f4f8; font-weight: 600; font-size: 12.5px;
+      }
+      #actions button:hover { background: #2a2f39; }
+      #actions #primary { background: #5b7cf0; border-color: transparent; color: #fff; }
+      #actions #primary:hover { background: #6f8cf3; }
+      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
+      #timer { height: 3px; margin: 12px -14px 0; background: #5b7cf0; transform-origin: left; }
+      #card[data-tone="good"] #timer { background: #22c55e; }
+      #card[data-tone="warn"] #timer { background: #f59e0b; }
+      @keyframes drain { to { transform: scaleX(0); } }
+      @media (prefers-reduced-motion: reduce) {
+        #button[data-state="busy"]::after { animation-duration: 2.4s; }
+        #button[data-state="watching"] svg { animation: none; }
+      }
     </style>
     <button id="button" type="button" title="Mailcode: get the emailed code" aria-label="Mailcode: get the emailed code">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="3.2" cy="8" r="1.7" fill="currentColor"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><circle cx="12.8" cy="8" r="1.7" fill="currentColor"/>
       </svg>
     </button>
-    <div id="notice" role="status">
-      <div>
-        <div id="title"></div>
-        <div id="detail"></div>
-        <button id="action" type="button"></button>
-      </div>
-      <button id="close" type="button" aria-label="Close">×</button>
+    <div id="card" role="status">
+      <div id="head"><span id="dot"></span><span id="title"></span><button id="close" type="button" aria-label="Close">×</button></div>
+      <div id="code"></div>
+      <div id="detail"></div>
+      <div id="actions"><button id="primary" type="button"></button><button id="secondary" type="button"></button></div>
+      <div id="timer"></div>
     </div>`;
   const ui = (id) => root.getElementById(id);
   const mount = () => {
     if (!host.isConnected) document.documentElement.append(host);
   };
 
-  let noticeTimer;
-  function notice(title, detail = "", { tone = "info", action = null, seconds = 7 } = {}) {
+  let cardTimer;
+  // actions: up to two of { label, run }. seconds: 0 keeps the card until replaced.
+  function card({ title, code = "", detail = "", tone = "info", actions = [], seconds = 8 }) {
     mount();
     ui("title").textContent = title;
+    ui("code").textContent = code;
+    ui("code").style.display = code ? "block" : "none";
     ui("detail").textContent = detail;
-    ui("notice").dataset.tone = tone;
-    ui("notice").style.display = "flex";
-    ui("action").style.display = action ? "inline-block" : "none";
-    if (action) {
-      ui("action").textContent = action.label;
-      ui("action").onclick = action.run;
+    ui("detail").style.display = detail ? "block" : "none";
+    ui("card").dataset.tone = tone;
+    ui("card").style.display = "block";
+    ui("actions").style.display = actions.length ? "flex" : "none";
+    for (const [i, id] of ["primary", "secondary"].entries()) {
+      const action = actions[i];
+      ui(id).style.display = action ? "inline-block" : "none";
+      ui(id).textContent = action?.label ?? "";
+      ui(id).onclick = action ? () => action.run(ui(id)) : null;
     }
-    clearTimeout(noticeTimer);
-    if (seconds) noticeTimer = setTimeout(hideNotice, seconds * 1000);
+    // The bar along the bottom shows how long the card stays.
+    const timer = ui("timer");
+    timer.style.animation = "none";
+    timer.style.display = seconds ? "block" : "none";
+    void timer.offsetWidth; // restart the animation
+    if (seconds) timer.style.animation = `drain ${seconds}s linear forwards`;
+    clearTimeout(cardTimer);
+    if (seconds) cardTimer = setTimeout(hideCard, seconds * 1000);
   }
-  function hideNotice() {
-    ui("notice").style.display = "none";
+  function hideCard() {
+    clearTimeout(cardTimer);
+    ui("card").style.display = "none";
+    ui("code").textContent = "";
   }
-  ui("close").addEventListener("click", hideNotice);
+  ui("close").addEventListener("click", hideCard);
+
+  async function copy(code, button) {
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(code);
+      copied = true;
+    } catch {
+      copied = (await chrome.runtime.sendMessage({ type: "mailcode-copy-text", text: code }).catch(() => false)) === true;
+    }
+    button.textContent = copied ? "Copied ✓" : "Could not copy";
+  }
 
   // ---- The button next to the field -------------------------------------------
 
   let settings = { token: "", pageButton: true, autoFill: true };
   let anchor = null; // the element the button sits beside
-  let busy = false;
-  const autoTried = new WeakSet();
+  let busy = false; // a request the user asked for is running
+  let watching = false; // a background wait for the email is running
+  let wantedNow = false; // the user asked while a background wait was running
+  const watched = new WeakSet();
+  const skipped = []; // emails the background wait already looked at and passed over
 
   function placeButton() {
     const button = ui("button");
@@ -216,11 +264,9 @@
     anchor = found ? (found.boxes ? found.boxes.at(-1) : found.field) : null;
     if (found) mount();
     placeButton();
-    // Unasked, only a certain code field that is still empty is acted on, once.
-    if (found?.strong && settings.autoFill && !autoTried.has(found.field)) {
-      autoTried.add(found.field);
-      const empty = (found.boxes ?? [found.field]).every((el) => el.value === "");
-      if (empty) grab({ auto: true });
+    if (found && settings.autoFill && !watched.has(found.field) && isEmpty(found)) {
+      watched.add(found.field);
+      watch();
     }
   }
 
@@ -233,32 +279,65 @@
   // ---- Getting and applying a code --------------------------------------------
 
   function apply(delivery) {
+    const copyAction = (code) => ({ label: "Copy", run: (button) => copy(code, button) });
+
     if (delivery.kind === "code") {
       const filled = fillCode(delivery.code);
       const did = [filled && "filled in", delivery.copied && "copied"].filter(Boolean).join(" and ");
-      notice(did ? `Code ${delivery.code} ${did}` : `Your code is ${delivery.code}`, delivery.text, {
+      card({
+        title: did ? `Code ${did}` : "Your code",
+        code: delivery.code,
+        detail: delivery.text,
         tone: "good",
+        seconds: SHOW_SECONDS,
+        actions: delivery.copied ? [] : [copyAction(delivery.code)],
       });
       setState("done");
       return { filled };
     }
-    if (delivery.kind === "copied") {
-      notice("Code copied", delivery.text, { tone: "warn", seconds: 12 });
+
+    if (delivery.kind === "show") {
+      const trust = {
+        label: `Always fill from ${delivery.sender} here`,
+        run: async () => {
+          await chrome.runtime.sendMessage({ type: "mailcode-trust", sender: delivery.sender });
+          const filled = fillCode(delivery.code);
+          card({
+            title: filled ? "Code filled in" : "Saved",
+            code: delivery.code,
+            detail: `Codes from ${delivery.sender} will be filled in on this site from now on.`,
+            tone: "good",
+            seconds: SHOW_SECONDS,
+          });
+        },
+      };
+      card({
+        title: delivery.copied ? "Code copied, not filled in" : "Code not filled in",
+        code: delivery.code,
+        detail: `${delivery.text}\nThe sender is not this site. Check before you use it.`,
+        tone: "warn",
+        seconds: SHOW_SECONDS,
+        actions: [copyAction(delivery.code), ...(delivery.sender ? [trust] : [])],
+      });
       setState("done");
     } else if (delivery.kind === "link") {
-      notice("Sign-in link found", delivery.text, {
-        seconds: 30,
-        action: {
-          label: `Open link (${delivery.host})`,
-          run: () => {
-            chrome.runtime.sendMessage({ type: "mailcode-open-link" });
-            hideNotice();
+      card({
+        title: "Sign-in link found",
+        detail: delivery.text,
+        seconds: SHOW_SECONDS,
+        actions: [
+          {
+            label: `Open link (${delivery.host})`,
+            run: () => {
+              chrome.runtime.sendMessage({ type: "mailcode-open-link" });
+              hideCard();
+            },
           },
-        },
+        ],
       });
       setState("");
     } else if (delivery.kind === "none") {
-      notice("No code", delivery.text, { tone: "warn", seconds: 10 });
+      card({ title: "No code", detail: delivery.text, tone: "warn", seconds: 10 });
       setState("failed");
     } else {
       setState("");
@@ -266,32 +345,84 @@
     return { filled: false };
   }
 
-  async function grab({ auto }) {
+  // The user asked: by the button, the shortcut or the popup.
+  async function grab() {
     if (busy) return;
+    if (watching) {
+      // The background wait is mid-request; it hands over as soon as it returns.
+      wantedNow = true;
+      setState("busy");
+      card({ title: "Looking for the emailed code…", detail: "This can take up to 30 seconds.", seconds: 0 });
+      return;
+    }
     busy = true;
     setState("busy");
-    if (!auto) notice("Looking for the emailed code…", "This can take up to 30 seconds.", { seconds: 0 });
+    card({ title: "Looking for the emailed code…", detail: "This can take up to 30 seconds.", seconds: 0 });
     try {
-      const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto });
-      if (auto && delivery?.kind === "silent") setState("");
-      else apply(delivery ?? { kind: "none", text: "Mailcode did not answer." });
+      const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto: false });
+      apply(delivery ?? { kind: "none", text: "Mailcode did not answer." });
     } catch {
       // The extension was reloaded or removed while this page stayed open.
-      hideNotice();
       setState("");
-      if (!auto) notice("Mailcode was updated", "Reload this page and try again.", { tone: "warn" });
+      card({ title: "Mailcode was updated", detail: "Reload this page and try again.", tone: "warn" });
     } finally {
       busy = false;
     }
   }
 
-  ui("button").addEventListener("click", () => grab({ auto: false }));
+  // Unasked: while a code field is showing and still empty, wait for the email.
+  async function watch() {
+    if (watching || busy) return;
+    watching = true;
+    const started = Date.now();
+    let handOver = false;
+    try {
+      while (Date.now() - started < WATCH_MS && settings.autoFill && settings.token) {
+        if (wantedNow) {
+          handOver = true;
+          break;
+        }
+        if (document.visibilityState !== "visible") {
+          await sleep(1500);
+          continue;
+        }
+        const target = findField();
+        if (!target || !isEmpty(target)) break; // the field went away, or the user is typing
+        if (ui("button").dataset.state !== "busy") setState("watching");
+        const delivery = await chrome.runtime.sendMessage({
+          type: "mailcode-grab",
+          auto: true,
+          watching: Math.round((Date.now() - started) / 1000),
+          skip: skipped,
+        });
+        if (!delivery || delivery.kind === "silent") {
+          if (delivery?.skip) skipped.push(delivery.skip);
+          await sleep(2000);
+          continue;
+        }
+        wantedNow = false;
+        apply(delivery);
+        return;
+      }
+    } catch {
+      // The extension was reloaded; stay quiet.
+    } finally {
+      watching = false;
+      if (ui("button").dataset.state === "watching") setState("");
+    }
+    if (handOver || wantedNow) {
+      wantedNow = false;
+      grab();
+    }
+  }
+
+  ui("button").addEventListener("click", grab);
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message?.type === "mailcode-start") {
       mount();
-      grab({ auto: false });
+      grab();
       reply(true);
     } else if (message?.type === "mailcode-apply") {
       mount();

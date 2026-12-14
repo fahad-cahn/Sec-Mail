@@ -48,13 +48,23 @@
         <label class="switch">
           <input type="checkbox" id="autoFill" />
           <span>
-            <strong>Fill codes in automatically</strong>
+            <strong>Watch for the code automatically</strong>
             <span class="muted">
-              Only for a code that arrived in the last 3 minutes from a sender on the same domain
-              as the page. Anything else waits for you.
+              While a code field is showing, Mailcode waits up to 3 minutes for the email and shows
+              the code at the top right for 30 seconds. It is also filled in when the sender is on
+              the same domain as the page, or is one you trusted for that site.
             </span>
           </span>
         </label>
+      </section>
+
+      <section class="card">
+        <h2>Trusted senders</h2>
+        <p class="muted">
+          Senders you chose with "Always fill from … here". Their codes are filled in on that site
+          even though the email comes from a different domain.
+        </p>
+        <ul id="trusted" class="pairs"></ul>
       </section>
 
       <section class="card">

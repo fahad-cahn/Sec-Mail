@@ -124,7 +124,28 @@ _DIGITS = re.compile(
 
 # A letters-and-digits code is only trusted right after a word for "code".
 _AFTER_KEYWORD = re.compile(
-    r"(?i)(?:code|otp|pin|password)(?:\s+is)?\s*[:：]?\s*([A-Za-z0-9]{5,10})\b"
+    r"(?i)(?:code|otp|pin|password)(\s+is\b|\s*[:：])?\s*([A-Za-z0-9]{5,10})\b"
+)
+
+# "MQXMGD is your verification code": the one form where a code made of
+# capital letters only is certain enough to take.
+_IS_YOUR = re.compile(
+    r"(?<![\w-])([A-Z0-9]{4,10})\s+(?i:is|ist|est|es)\s+(?i:your|ihr|dein|votre|tu|su)\b"
+    r"[^.\n]{0,40}?(?i:code|pin|otp|passcode)"
+)
+
+# A line holding nothing but 5 to 8 capitals/digits, or two groups joined by a hyphen (ABC-123).
+_ALONE = re.compile(r"(?m)^[ \t]*([A-Z0-9]{5,8}|[A-Z0-9]{3,4}-[A-Z0-9]{3,4})[ \t]*$")
+# Capitalised words that sit alone on a line in ordinary emails.
+_CAPITAL_WORDS = {
+    "HELLO", "NOTICE", "NOTE", "IMPORTANT", "WARNING", "URGENT", "VERIFY", "LOGIN", "SIGNIN",
+    "WELCOME", "THANKS", "ACCOUNT", "SECURITY", "CONFIRM", "BOOKING", "RECEIPT", "INVOICE",
+    "UPDATE", "REMINDER", "ACTION", "REQUIRED", "ATTENTION", "PRIVACY", "SUPPORT", "HALLO",
+    "WICHTIG", "ACHTUNG", "HINWEIS",
+}
+
+_PROMO = re.compile(
+    r"(?i)(?:promo(?:tional)?|discount|coupon|voucher|gutschein|rabatt|referral|invite)\w*\s*-?\s*code"
 )
 
 # Codes that are not sign-in codes: "promo code", "zip code" and the like.
@@ -155,8 +176,13 @@ def _own_line(text: str, start: int, end: int) -> bool:
     return line.strip() == text[start:end]
 
 
-def _candidates(text: str, in_subject: bool) -> list[tuple[int, int, str]]:
-    """Every possible code in `text` as (score, position, code)."""
+def _candidates(text: str, in_subject: bool, whole: str = "") -> list[tuple[int, int, str]]:
+    """Every possible code in `text` as (score, position, code).
+
+    `whole` is the entire email (subject and body), for checks that look
+    beyond the part being searched.
+    """
+    whole = whole or text
     keywords = [m.span() for m in _KEYWORD.finditer(text)]
     if not keywords:
         return []
@@ -186,13 +212,41 @@ def _candidates(text: str, in_subject: bool) -> list[tuple[int, int, str]]:
         found.append((score, start, code))
 
     for match in _AFTER_KEYWORD.finditer(text):
-        token = match.group(1)
-        has_both = any(c.isdigit() for c in token) and any(c.isalpha() for c in token)
-        if not has_both or token != token.upper():
+        token = match.group(2)
+        if token != token.upper() or token.isdigit():
+            continue
+        # Capital letters with no digit could be an ordinary word, so they
+        # need the plain "code: XXXXXX" or "code is XXXXXX" form.
+        if token.isalpha() and not (match.group(1) and 5 <= len(token) <= 8):
             continue
         if _OTHER_CODE.search(text[max(0, match.start() - 30) : match.start() + 4]):
             continue
-        found.append((7 + (5 if in_subject else 0), match.start(1), token))
+        found.append((7 + (5 if in_subject else 0), match.start(2), token))
+
+    for match in _IS_YOUR.finditer(text):
+        found.append((9 + (5 if in_subject else 0), match.start(1), match.group(1)))
+
+    # A code of capital letters (with or without digits) standing alone on a
+    # line, close to a word for "code": how Booking.com, Slack and others show it.
+    # Not in emails that talk about promo codes: those are written the same way.
+    alone = [] if _PROMO.search(whole) else _ALONE.finditer(text)
+    for match in alone:
+        token = match.group(1)
+        if token.isdigit() or token in _CAPITAL_WORDS:
+            continue
+        # A real word (a brand name, a heading) shows up elsewhere in normal
+        # writing; a random code only ever appears in capitals.
+        if token.isalpha() and any(
+            m.group() != token for m in re.finditer(rf"(?i)\b{token}\b", whole)
+        ):
+            continue
+        distance = _distance(match.start(1), match.end(1), keywords)
+        if distance > 250:
+            continue
+        score = 6 if distance <= 120 else 5
+        if any(c.isdigit() for c in token) or "-" in token:
+            score += 2  # not something a person would write as a word
+        found.append((score, match.start(1), token.replace("-", "")))
 
     return found
 
@@ -205,8 +259,9 @@ def find_code(subject: str, body: str) -> str | None:
     # so a body that only shows the number still counts when the subject says "code".
     subject_has_keyword = bool(_KEYWORD.search(subject))
 
-    candidates = _candidates(subject, in_subject=True)
-    body_candidates = _candidates(body, in_subject=False)
+    whole = f"{subject}\n{body}"
+    candidates = _candidates(subject, in_subject=True, whole=whole)
+    body_candidates = _candidates(body, in_subject=False, whole=whole)
     if subject_has_keyword and not body_candidates:
         # The body never says "code" itself: lean on the subject, but only for
         # numbers that stand out on a line of their own.
@@ -215,6 +270,15 @@ def find_code(subject: str, body: str) -> str | None:
             if _own_line(body, start, end):
                 code = re.sub(r"\D", "", match.group(1))
                 body_candidates.append((3 + 3 + (2 if len(code) == 6 else 1), start, code))
+    if not subject_has_keyword and _KEYWORD.search(body):
+        # "Use 229731 to sign in": the subject shows the number and only the
+        # body calls it a code. Long numbers only, and not ones labelled as
+        # something else.
+        for match in _DIGITS.finditer(subject):
+            code = re.sub(r"\D", "", match.group(1))
+            before = subject[max(0, match.start(1) - 40) : match.start(1)]
+            if len(code) >= 6 and not _OTHER_NUMBER.search(before) and not _OTHER_CODE.search(before):
+                candidates.append((7, match.start(1), code))
     candidates += [(score, position + 1_000_000, code) for score, position, code in body_candidates]
 
     candidates = [c for c in candidates if c[0] >= MIN_SCORE]

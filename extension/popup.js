@@ -1,7 +1,7 @@
 import {
-  SAME_DOMAIN,
   ageText,
   fetchCode,
+  isTrusted,
   linkHost,
   markUsed,
   problemsText,
@@ -51,7 +51,7 @@ async function load(skipUsed) {
     }
 
     current = result;
-    const trusted = result.site_match >= SAME_DOMAIN;
+    const trusted = await isTrusted(site, result);
     $("from").textContent = senderText(result);
     $("when").textContent = `${ageText(result.age_seconds)} · ${result.account}`;
     $("again").textContent = "Next";
