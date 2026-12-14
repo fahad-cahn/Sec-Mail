@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.5).** Built for one person's own computer.
+> **Status: early version (v0.6).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -70,7 +70,7 @@ have open. You do not need the reload button on `chrome://extensions`.
 - **The button next to the code field:** click it to get the code when nothing was filled in by itself.
 - **Alt+Shift+O:** the same as the button, from the keyboard. Set or change it at `chrome://extensions/shortcuts`.
 - **Toolbar icon:** shows the code and who sent it, and copies it. **Next** moves on to the next email, and the other codes of the last 10 minutes are listed underneath. The bottom line says whether the service is running and what Mailcode sees on the page.
-- **Sign-in links:** when the email has a "click to sign in" link instead of a code, Mailcode shows where the link goes and opens it when you click. Links are never opened by themselves.
+- **Verify and sign-in links:** when the email has a "Verify email" or "click to sign in" link instead of a code, Mailcode shows a card with where the link goes and a button to open it. The card appears by itself on a page that is waiting for that email. Links are never opened without a click.
 
 The button and the automatic watching can each be switched off in the extension's settings.
 

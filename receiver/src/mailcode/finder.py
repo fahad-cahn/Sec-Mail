@@ -20,7 +20,8 @@ log = logging.getLogger("mailcode")
 @dataclass
 class Found:
     code: str | None  # the sign-in code, or
-    link: str | None  # the "click to sign in" link when the email has no code
+    link: str | None  # the link to click when the email has no code
+    link_kind: str | None  # "verify" (confirm an address) or "signin"
     message: Message
     site_match: int
 
@@ -35,7 +36,7 @@ class Finder:
         self.sources = [sources.build(account, config) for account in config["accounts"]]
         self._pool = ThreadPoolExecutor(max_workers=max(4, len(self.sources)))
         # Codes already worked out, so an email is only parsed once.
-        self._codes: dict[str, tuple[str | None, str | None]] = {}
+        self._codes: dict[str, tuple[str | None, tuple[str, str] | None]] = {}
         self._lock = threading.Lock()
         self._last: tuple[float, list[Message], dict[str, str]] | None = None
 
@@ -84,7 +85,8 @@ class Finder:
             code, link = self._codes[key]
             if code or link:
                 level = match_level(site, message.sender_email, message.sender_name)
-                found.append(Found(code, link, message, level))
+                address, kind = link or (None, None)
+                found.append(Found(code, address, kind, message, level))
         # A sender that fits the site wins, then a code over a link, then the newest email.
         found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
         return found

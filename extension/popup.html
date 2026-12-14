@@ -5,58 +5,97 @@
     <title>Mailcode</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
+  <body class="popup-body">
     <main class="popup">
-      <header>
-        <div class="brand">
-          <img src="icons/48.png" alt="" width="20" height="20" />
-          <h1>Mailcode</h1>
-        </div>
-        <button id="settings" class="quiet" title="Settings" aria-label="Settings">
+      <header class="bar">
+        <img src="icons/48.png" alt="" width="22" height="22" class="logo" />
+        <h1>Mailcode</h1>
+        <span id="site" class="chip" hidden></span>
+        <button id="settings" class="icon-button" title="Settings" aria-label="Settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+            <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4" />
+            <circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" />
           </svg>
         </button>
       </header>
 
-      <section id="waiting">
-        <div class="spinner" aria-hidden="true"></div>
-        <p class="muted centre" role="status">Looking for the emailed code…</p>
-      </section>
-
-      <section id="result" hidden>
-        <div class="code" id="code" aria-label="Sign-in code"></div>
-        <div class="linkbox" id="linkbox" hidden>
-          <p><strong>Sign-in link</strong></p>
-          <p class="muted">This email has a link instead of a code. It opens</p>
-          <p id="linkhost" class="host"></p>
+      <!-- Waiting for the email -->
+      <section id="waiting" class="hero">
+        <div class="sender">
+          <span class="avatar pulse" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" />
+            </svg>
+          </span>
+          <div class="who">
+            <strong role="status">Waiting for the email…</strong>
+            <span class="muted">Checking your inbox for up to 30 seconds</span>
+          </div>
         </div>
-        <dl class="facts">
-          <dt>From</dt>
-          <dd id="from"></dd>
-          <dt>Received</dt>
-          <dd id="when"></dd>
-        </dl>
-        <p class="muted" id="note" role="status"></p>
+        <div class="cells ghost" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
       </section>
 
-      <p id="problem" class="warn" role="alert" hidden></p>
+      <!-- A code or a link arrived -->
+      <section id="result" class="hero" hidden>
+        <div class="sender">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <div class="who">
+            <strong id="fromName"></strong>
+            <span class="muted" id="fromEmail"></span>
+          </div>
+          <span id="match" class="pill"></span>
+        </div>
 
-      <div class="row">
-        <button id="fill" class="primary" hidden>Fill in</button>
-        <button id="open" class="primary" hidden>Open link</button>
+        <button id="code" class="cells" title="Copy the code" aria-label="Copy the code"></button>
+
+        <div id="linkbox" class="linkbox" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" /><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+          </svg>
+          <div>
+            <strong id="linkTitle"></strong>
+            <span class="muted">Opens <span id="linkhost" class="host"></span></span>
+          </div>
+        </div>
+
+        <div class="meta">
+          <span class="muted" id="when"></span>
+          <span id="note" role="status"></span>
+        </div>
+      </section>
+
+      <!-- Nothing arrived, or something is wrong -->
+      <section id="problem" class="hero" hidden>
+        <div class="sender">
+          <span class="avatar warn-bg" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 8v5M12 16.5v.5" /><circle cx="12" cy="12" r="9" />
+            </svg>
+          </span>
+          <div class="who">
+            <strong id="problemTitle" role="alert"></strong>
+            <span class="muted" id="problemText"></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="fill" class="primary wide" hidden>Fill in on this page</button>
+        <button id="open" class="primary wide" hidden></button>
+        <button id="setup" class="primary wide" hidden>Open settings</button>
         <button id="copy" hidden>Copy</button>
         <button id="again" hidden>Next</button>
       </div>
 
       <section id="recent" hidden>
-        <h2>Earlier codes</h2>
+        <h2>Earlier</h2>
         <ul id="recentList" class="recent"></ul>
       </section>
 
       <footer>
-        <span id="service" class="muted"></span>
+        <span id="service" class="state"></span>
         <span id="page" class="muted"></span>
       </footer>
     </main>

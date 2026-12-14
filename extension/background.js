@@ -5,7 +5,7 @@
 //
 //   { kind: "code", code, copied, text }          fill `code` in: the sender is trusted for this site
 //   { kind: "show", code, copied, sender, text }  show `code` but do not fill it: the sender is not this site
-//   { kind: "link", host, text }                  the email has a sign-in link instead of a code
+//   { kind: "link", host, verify, trusted, text } the email has a link to click instead of a code
 //   { kind: "none", text }                        nothing arrived, or something went wrong
 //   { kind: "silent", skip? }                     a background check found nothing worth showing
 //
@@ -59,13 +59,22 @@ async function resolve(tab, { auto, watching = 0, skip = [] }) {
     return { kind: trusted ? "code" : "show", copied, ...shown };
   }
 
-  if (auto) return { kind: "silent", skip: result.key };
-
   const host = result.link ? linkHost(result.link) : "";
   if (host) {
+    // Unasked, a link is only offered when its email arrived while the page
+    // was waiting. It is never opened without a click.
+    if (auto && result.age_seconds > watching + 15) return { kind: "silent", skip: result.key };
     await chrome.storage.session.set({ [`link:${tab.id}`]: { url: result.link, key: result.key } });
-    return { kind: "link", host, text: `This email has a sign-in link instead of a code.\n${from}` };
+    return {
+      kind: "link",
+      key: result.key,
+      host,
+      verify: result.link_kind === "verify",
+      trusted: await isTrusted(site, result),
+      text: from,
+    };
   }
+  if (auto) return { kind: "silent", skip: result.key };
   return { kind: "none", text: `No new code arrived by email.${problemsText(result.problems)}` };
 }
 

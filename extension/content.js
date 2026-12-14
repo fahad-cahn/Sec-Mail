@@ -80,7 +80,7 @@
 
   // What a page says when it has just emailed a code.
   const WORDING =
-    /(verification|security|confirmation|authentication|login|log-in|sign-?in|one-?time|\d-?digit|unique)\s+(code|pin)|enter (the|your|this)?\s*code|code (we|was|has been) (sent|emailed)|(sent|emailed) (you )?(a|an|the|your)\s+(\w+\s)?code|check your (e-?mail|inbox)|verify (your|it.s)|bestätigungscode|sicherheitscode|code eingeben|code gesendet|einmalcode/i;
+    /(verification|security|confirmation|authentication|login|log-in|sign-?in|one-?time|\d-?digit|unique)\s+(code|pin)|enter (the|your|this)?\s*code|code (we|was|has been) (sent|emailed)|(sent|emailed) (you )?(a|an|the|your)\s+(\w+\s)?code|check your (e-?mail|inbox)|verify (your|it.s)|(verification|confirmation|activation|magic|sign-?in|login) link|click (on )?the link|confirm your e-?mail|sent (you )?an e-?mail|bestätigungslink|bestätigungscode|sicherheitscode|code eingeben|code gesendet|einmalcode/i;
   let wordingChecked = 0;
   let wordingFound = false;
   // Does the page read like "we emailed you a code"? Looked at no more than
@@ -466,13 +466,17 @@
       });
       setState("done");
     } else if (delivery.kind === "link") {
+      // Shown once: a later wait on this page passes this email over.
+      if (delivery.key) skipped.push(delivery.key);
+      const caution = delivery.trusted ? "" : "\nThe sender is not this site. Check the address first.";
       card({
-        title: "Sign-in link found",
-        detail: delivery.text,
+        title: delivery.verify ? "Verification link" : "Sign-in link",
+        detail: `${delivery.text}\nOpens ${delivery.host}${caution}`,
+        tone: delivery.trusted ? "info" : "warn",
         seconds: SHOW_SECONDS,
         actions: [
           {
-            label: `Open link (${delivery.host})`,
+            label: delivery.verify ? "Verify email" : "Open sign-in link",
             run: () => {
               chrome.runtime.sendMessage({ type: "mailcode-open-link" });
               hideCard();

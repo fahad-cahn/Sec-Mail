@@ -90,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         return {
             "code": found.code,
             "link": found.link,
+            "link_kind": found.link_kind,
             "key": found.key,
             "account": message.account,
             "sender_name": message.sender_name,

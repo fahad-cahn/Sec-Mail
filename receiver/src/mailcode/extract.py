@@ -81,30 +81,53 @@ def text_links(text: str) -> list[tuple[str, str]]:
 
 
 # What a "click here to sign in" link says, and what other links in the same email say.
+# A link that confirms an address or an account ("Verify your email").
+_VERIFY = re.compile(
+    r"(?i)verify|verification|confirm|activate|validate|complete (?:your )?(?:registration|sign[ -]?up)"
+    r"|bestätigen|best%C3%A4tigen|verifizieren|aktivieren|freischalten"
+)
+# A link that signs you in ("Sign in to Example", a magic link).
 _SIGN_IN = re.compile(
-    r"(?i)sign[ -]?in|log[ -]?in|verify|verification|confirm|magic|activate|authenticate"
-    r"|anmelden|einloggen|bestätigen|best%C3%A4tigen"
+    r"(?i)sign[ -]?in|log[ -]?in|magic|authenticate|continue to|anmelden|einloggen"
 )
 _NOT_SIGN_IN = re.compile(
     r"(?i)unsubscribe|preferences|privacy|terms|help|support|contact|view (?:in|this|online)"
     r"|browser|abmelden|abbestellen|datenschutz|impressum|report|didn.?t|wasn.?t|not you"
     r"|secure your|reset|change your password|settings|learn more|app ?store|google ?play"
 )
+# The same words inside a link's own address, for buttons that are a picture
+# or just say "Click here".
+_ADDRESS_HINT = re.compile(
+    r"(?i)[/?&=._-](?:verify|verification|confirm|confirmation|activate|activation|magic|"
+    r"login|signin|sign-in|auth)(?:[/?&=._-]|$)"
+)
+_GENERIC_LABEL = re.compile(
+    r"(?i)^(?:click here|click|here|this link|link|continue|get started|open|go|hier klicken|hier|weiter)?$"
+)
 
 
-def find_link(subject: str, links: list[tuple[str, str]]) -> str | None:
-    """The "click to sign in" link of this email, or None when it does not have one.
+def find_link(subject: str, links: list[tuple[str, str]]) -> tuple[str, str] | None:
+    """The link this email wants clicked to verify or sign in, and which of the two it is.
 
-    Only https links whose own label talks about signing in or confirming count.
+    Returns (address, "verify" or "signin"), or None when the email has no such
+    link. Only https links count. A link qualifies by its own label ("Verify
+    email"), or, when the label says nothing ("Click here", a picture), by its
+    address together with a subject that is about verifying or signing in.
     """
+    about = "verify" if _VERIFY.search(subject or "") else "signin" if _SIGN_IN.search(subject or "") else ""
+    fallback = None
     for label, address in links:
         if not address.lower().startswith("https://") or len(address) > 2000:
             continue
         if _NOT_SIGN_IN.search(label):
             continue
+        if _VERIFY.search(label):
+            return address, "verify"
         if _SIGN_IN.search(label):
-            return address
-    return None
+            return address, "signin"
+        if about and not fallback and _GENERIC_LABEL.match(label.strip()) and _ADDRESS_HINT.search(address):
+            fallback = (address, about)
+    return fallback
 
 
 _LINK = re.compile(r"https?://\S+|www\.\S+|\S+@\S+")

@@ -109,11 +109,33 @@ class FindLink(unittest.TestCase):
             "<a href='https://example.com/unsub'>Unsubscribe</a>"
         )
         _, links = read_html(html)
-        self.assertEqual(find_link("Your sign-in link", links), "https://example.com/auth/magic?t=abc123")
+        self.assertEqual(find_link("Your sign-in link", links), ("https://example.com/auth/magic?t=abc123", "signin"))
 
     def test_plain_text_link(self):
         text = "Hello,\nConfirm your email address:\nhttps://example.com/confirm/xyz.\n\nThanks"
-        self.assertEqual(find_link("Welcome", text_links(text)), "https://example.com/confirm/xyz")
+        self.assertEqual(find_link("Welcome", text_links(text)), ("https://example.com/confirm/xyz", "verify"))
+
+    def test_verify_button(self):
+        html = (
+            "<p>Thanks for signing up. Please verify your email address.</p>"
+            "<a href='https://example.com/'>Example</a>"
+            "<a href='https://example.com/e/verify?token=abc'>Verify email address</a>"
+            "<a href='https://example.com/help'>Contact support</a>"
+        )
+        self.assertEqual(find_link("Welcome to Example", read_html(html)[1]), ("https://example.com/e/verify?token=abc", "verify"))
+
+    def test_button_that_only_says_click_here(self):
+        html = (
+            "<a href='https://example.com/home'>Example</a>"
+            "<a href='https://mail.example.com/account/confirm/9f2c'>Click here</a>"
+        )
+        links = read_html(html)[1]
+        self.assertEqual(find_link("Please confirm your email", links), ("https://mail.example.com/account/confirm/9f2c", "verify"))
+        self.assertIsNone(find_link("Our summer sale", links))
+
+    def test_german_verify_link(self):
+        html = "<a href='https://example.de/aktivieren/1'>E-Mail-Adresse bestätigen</a>"
+        self.assertEqual(find_link("Willkommen", read_html(html)[1]), ("https://example.de/aktivieren/1", "verify"))
 
     def test_ignores_other_links(self):
         html = (
