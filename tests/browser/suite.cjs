@@ -372,6 +372,60 @@ const only = (...names) => {
     check("a promo-code field is never filled", (await page.inputValue("#one")) === "");
     await page.close();
 
+    // --- A site with its own rule
+    const pageStatus = (address) =>
+      options.evaluate(async (a) => {
+        const [found] = await chrome.tabs.query({ url: a });
+        return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
+      }, address);
+    await set({ siteRules: { localhost: "never" } });
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/");
+    await sleep(4000);
+    check("a site set to Never is not filled in and nothing waits there", (await page.inputValue("#one")) === "" && (await pageStatus("http://localhost:8765/")).watching === false);
+    await page.screenshot({ path: path.join(SHOTS, "rule-never.png") });
+    await page.close();
+
+    await set({ siteRules: { localhost: "ask" } });
+    page = await open("http://localhost:8765/");
+    await sleep(4000);
+    check("a site set to Always ask is not filled in by itself", (await page.inputValue("#one")) === "");
+    await shortcut("http://localhost:8765/");
+    check("but it is filled in when asked", await filledWith(page, "640915"));
+    await page.close();
+    await options.bringToFront();
+    await tab("pages");
+    await sleep(400);
+    const ruleList = (await options.innerText("#siteRules")).split("\n").join(" | ");
+    check("settings lists the site's rule", ruleList.includes("localhost") && ruleList.includes("Always asks"), ruleList);
+    await options.click("#siteRules button");
+    await sleep(400);
+    check("and can put it back to automatic", (await options.innerText("#siteRules")).includes("None") && Object.keys((await worker.evaluate(() => chrome.storage.local.get("siteRules"))).siteRules).length === 0);
+
+    // --- Pause for an hour
+    const service = (route, method = "GET") =>
+      fetch("http://127.0.0.1:8399" + route, { method, headers: { Authorization: "Bearer demo-token" } }).then((r) => r.json());
+    const paused = await service("/v1/pause?minutes=60", "POST");
+    check("pausing answers with the time it ends", paused.paused_until > Date.now() / 1000 + 3500);
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/");
+    await sleep(4000);
+    check("nothing is filled in while Mailcode is paused", (await page.inputValue("#one")) === "");
+    await page.close();
+    await options.bringToFront();
+    await options.reload();
+    await tab("overview");
+    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Mailcode is paused"; i++) await sleep(300);
+    check("settings say it is paused and offer Resume", (await options.innerText("#connectionState")) === "Mailcode is paused" && (await options.innerText("#power")) === "Resume", (await options.innerText("#statusCard")).split("\n").join(" | "));
+    await options.screenshot({ path: path.join(SHOTS, "options-paused.png") });
+    await options.click("#power");
+    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
+    check("Resume starts it again", (await options.textContent("#connectionState")) === "Mailcode is running" && (await service("/v1/ping")).paused_until === 0);
+
     // --- A site that does not match the sender
     await fresh();
     only("site.eml");
@@ -453,6 +507,30 @@ const only = (...names) => {
       await sleep(500);
     }
     check("'Next' moves to the other code", (await popup.textContent("#code")) !== first, await popup.textContent("#code"));
+
+    // --- The popup's Pause, Resume and Report a problem
+    await popup.click("#pauseHour");
+    await popup.waitForSelector("#resume:not([hidden])", { timeout: 10000 });
+    check("popup: Pause for an hour shows when it ends and offers Resume", (await popup.innerText("#problem")).includes("Mailcode is paused") && /\d\d:\d\d/.test(await popup.innerText("#problemText")), (await popup.innerText("#problem")).split("\n").join(" | "));
+    await popup.screenshot({ path: path.join(SHOTS, "popup-paused.png") });
+    await popup.click("#resume");
+    await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 }).catch(() => {});
+    check("popup: Resume brings the code back", await popup.isVisible("#result"));
+
+    await popup.evaluate(() => {
+      window.copied = "";
+      const real = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (written) => {
+        window.copied = written;
+        return real(written);
+      };
+    });
+    await popup.click("#report");
+    for (let i = 0; i < 30 && !(await popup.evaluate(() => window.copied)); i++) await sleep(300);
+    const report = await popup.evaluate(() => window.copied);
+    check("popup: Report a problem copies a summary", report.includes("Mailcode problem report") && report.includes("Mailbox 1: eml_dir, working") && /Emails with a code or link in the last 10 minutes: [1-9]/.test(report), report.split("\n").slice(0, 3).join(" | "));
+    check("the report holds no code, no email address and no email text", !/640915|111222/.test(report) && !report.includes("@") && !/verification code|Confirm your sign-in|Your login code/i.test(report));
+    check("popup: the button then leads to GitHub", (await popup.innerText("#report")).includes("Open GitHub"));
 
     // --- Service not reachable
     await set({ address: "http://127.0.0.1:8398" });

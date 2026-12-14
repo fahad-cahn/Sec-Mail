@@ -70,6 +70,15 @@ class FinderTests(unittest.TestCase):
         self.assertGreater(work.reads, home.reads + 2)
         self.assertGreaterEqual(home.reads, 1)
 
+    def test_nothing_is_handed_out_while_paused(self):
+        code = self.finder.practice("127.0.0.1")
+        until = self.finder.pause(60)
+        self.assertGreater(until, time.time() + 3500)
+        self.assertEqual(self.finder.find("127.0.0.1", wait=0, exclude=set()), (None, {}))
+        self.assertEqual(self.finder.pause(0), 0)
+        found, _ = self.finder.find("127.0.0.1", wait=0, exclude=set())
+        self.assertEqual(found.code, code)
+
     def test_a_removed_mailbox_is_no_longer_preferred(self):
         self.finder._remember("example.com", "gone")
         self.assertIsNone(self.finder._preferred("example.com"))

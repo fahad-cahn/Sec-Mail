@@ -327,3 +327,28 @@ export async function newerVersion() {
   const { latestVersion } = await chrome.storage.local.get({ latestVersion: "" });
   return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : "";
 }
+
+// ---- Pausing ----------------------------------------------------------------------
+// "Pause for an hour": the service hands out nothing until then, and starts
+// again by itself. 0 minutes ends a pause.
+
+export const pause = (minutes) => ask(`/v1/pause?${new URLSearchParams({ minutes: String(minutes) })}`, "POST");
+
+// A time of day for a moment given in seconds since 1970, as "14:30".
+export function clock(seconds) {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// ---- A site's own rule --------------------------------------------------------------
+// { "site.example": "never" | "ask" }. A site that is not listed is automatic.
+
+export const siteRules = async () => (await chrome.storage.local.get({ siteRules: {} })).siteRules;
+
+export async function setSiteRule(site, rule) {
+  const rules = await siteRules();
+  if (rule === "never" || rule === "ask") rules[site] = rule;
+  else delete rules[site];
+  await chrome.storage.local.set({ siteRules: rules });
+}
+
+export const ISSUES_PAGE = "https://github.com/fahad-cahn/mailcode/issues/new";

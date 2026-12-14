@@ -1,16 +1,21 @@
 import {
   ageText,
+  clock,
   fetchCode,
   getRecent,
   getSettings,
   getStatus,
   isTrusted,
+  ISSUES_PAGE,
   linkHost,
   markUsed,
+  pause,
   problemsText,
   record,
   senderDomain,
+  setSiteRule,
   siteOf,
+  siteRules,
   startService,
   updateIfChanged,
 } from "./lib.js";
@@ -21,7 +26,7 @@ let site = "";
 let current;
 let shownAt = 0; // when `current` was shown, to keep its age ticking
 
-const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "copyLink", "copy", "again"];
+const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "resume", "copyLink", "copy", "again"];
 function showOnly(...ids) {
   for (const id of PARTS) $(id).hidden = !ids.includes(id);
 }
@@ -35,7 +40,8 @@ function fail(title, text = "") {
   $("problemTitle").textContent = title;
   $("problemText").textContent = text;
   const all = title + text;
-  const action = /stopped/i.test(all) ? "start" : /not set up|token/i.test(all) ? "setup" : "again";
+  const action = /paused/i.test(all) ? "resume" : /stopped/i.test(all) ? "start" : /not set up|token/i.test(all) ? "setup" : "again";
+  $("pauseHour").hidden = action !== "again";
   showOnly("problem", action);
   $("again").textContent = "Try again";
   $("again").className = "primary wide";
@@ -108,6 +114,11 @@ async function load(skipUsed) {
   try {
     const result = await fetchCode(site, { wait: 30, skipUsed });
     const host = result.link ? linkHost(result.link) : "";
+    if (result.paused_until) {
+      fail("Mailcode is paused", `It starts again by itself at ${clock(result.paused_until)}.`);
+      return;
+    }
+    $("pauseHour").hidden = false;
     if (!result.code && !host) {
       const failed = problemsText(result.problems).trim();
       fail("No new code yet", failed || "Nothing with a code or a link arrived in the last 10 minutes.");
@@ -274,6 +285,66 @@ $("start").addEventListener("click", async () => {
   $("start").disabled = false;
   load(false);
 });
+$("resume").addEventListener("click", async () => {
+  await pause(0);
+  load(false);
+});
+$("pauseHour").addEventListener("click", async () => {
+  try {
+    const { paused_until: until } = await pause(60);
+    fail("Mailcode is paused", `It starts again by itself at ${clock(until)}.`);
+  } catch (error) {
+    say(error.message, "warn");
+  }
+});
+$("siteRule").addEventListener("change", async () => {
+  await setSiteRule(site, $("siteRule").value);
+  say({ auto: "Fills in by itself here", ask: "Will ask first here", never: "Off for this site" }[$("siteRule").value], "ok");
+});
+
+// "Report a problem": a short summary of what Mailcode saw, copied for pasting
+// into a GitHub issue. It holds no code, no email text and no email address.
+let reported = false;
+$("report").addEventListener("click", async () => {
+  if (reported) {
+    chrome.tabs.create({ url: ISSUES_PAGE });
+    return;
+  }
+  const lines = [
+    "**Mailcode problem report**",
+    "",
+    `- Mailcode ${chrome.runtime.getManifest().version}`,
+    `- Browser: ${navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/)?.[0] ?? "unknown"}`,
+    `- Site: ${site || "(not a web page)"}`,
+    `- Rule for this site: ${(await siteRules())[site] ?? "automatic"}`,
+  ];
+  try {
+    const seen = await chrome.tabs.sendMessage(tab.id, { type: "mailcode-diagnose" }, { frameId: 0 });
+    lines.push("- What Mailcode sees on the page:", ...Object.entries(seen).map(([name, value]) => `  - ${name}: ${value}`));
+  } catch {
+    lines.push("- The page: Mailcode is not running in it (it needs a reload, or it is not a web page)");
+  }
+  try {
+    const status = await getStatus();
+    const boxes = Object.entries(status.accounts);
+    lines.push(`- Service: running${status.paused_until ? ", paused" : ""}, ${boxes.length} ${boxes.length === 1 ? "mailbox" : "mailboxes"}`);
+    boxes.forEach(([name, state], i) => lines.push(`  - Mailbox ${i + 1}: ${status.kinds?.[name] ?? "?"}, ${state === "ok" ? "working" : state}`));
+    const recent = await getRecent(site);
+    lines.push(`- Emails with a code or link in the last 10 minutes: ${recent.length}`);
+    for (const item of recent) {
+      const what = item.code ? `a code of ${item.code.length} characters` : `a ${item.link_kind ?? ""} link`;
+      lines.push(`  - from ${senderDomain(item)}, ${ageText(item.age_seconds)}, ${what}, sender matches this site: ${item.site_match >= 2 ? "yes" : "no"}`);
+    }
+  } catch (error) {
+    lines.push(`- Service: ${error.message}`);
+  }
+  lines.push("", "**What I expected:**", "", "**What happened instead:**", "");
+  if (await copy(lines.join("\n"), "Report copied")) {
+    reported = true;
+    $("report").textContent = "Copied. Open GitHub to paste it";
+  }
+});
+
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
@@ -289,5 +360,7 @@ if (await updateIfChanged()) {
   site = siteOf(tab?.url ?? "");
   $("site").hidden = !site;
   $("site").textContent = site.replace(/^www\./, "");
+  $("siteRow").hidden = !site;
+  if (site) $("siteRule").value = (await siteRules())[site] ?? "auto";
   load(false);
 }

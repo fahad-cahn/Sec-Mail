@@ -13,9 +13,9 @@ It does these things, none of which need administrator rights:
 
     powershell -ExecutionPolicy Bypass -File install.ps1
     powershell -ExecutionPolicy Bypass -File install.ps1 -NoBrowser    # skip step 5
-    powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+    powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall    # what Uninstall.cmd runs
 #>
-param([switch]$Uninstall, [switch]$NoBrowser)
+param([switch]$Uninstall, [switch]$NoBrowser, [switch]$KeepData)
 
 $ErrorActionPreference = 'Stop'
 $root      = $PSScriptRoot
@@ -26,10 +26,25 @@ $hostName  = 'com.mailcode.host'
 $browsers  = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts', 'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts'
 
 if ($Uninstall) {
+    'Removing Mailcode from this computer...'
+    # Stops the service and the icon near the clock, and stops them starting with Windows.
     & (Join-Path $root 'scripts\autostart.ps1') -Remove | Out-Null
     foreach ($key in $browsers) { Remove-Item (Join-Path $key $hostName) -ErrorAction SilentlyContinue }
-    'Mailcode is stopped and no longer starts with Windows. Your mailbox sign-ins are still in receiver\data;'
-    'delete that folder to remove them. Remove the extension on the browser''s extensions page.'
+
+    $data = Join-Path $receiver 'data'
+    $answer = if ($KeepData) { 'n' } else { Read-Host 'Also delete your mailbox sign-ins and settings from this computer? [Y/n]' }
+    if ($answer -notmatch '^\s*n') {
+        Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $receiver '.venv') -Recurse -Force -ErrorAction SilentlyContinue
+        'Your mailbox sign-ins and settings are deleted.'
+    } else {
+        "Your mailbox sign-ins and settings are kept in $data"
+    }
+    ''
+    'Mailcode is removed. Two things are left for you:'
+    '  1. In the browser, open the extensions page and click "Remove" on Mailcode.'
+    '  2. Delete this folder.'
+    'If you used a Gmail app password, you can also delete it in your Google account.'
     return
 }
 

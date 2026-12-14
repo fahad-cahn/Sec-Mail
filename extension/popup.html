@@ -20,6 +20,16 @@
         </button>
       </header>
 
+      <!-- This site's own rule -->
+      <div id="siteRow" class="site-row" hidden>
+        <label for="siteRule">On this site</label>
+        <select id="siteRule">
+          <option value="auto">Fill in automatically</option>
+          <option value="ask">Always ask first</option>
+          <option value="never">Never use Mailcode</option>
+        </select>
+      </div>
+
       <!-- Waiting for the email -->
       <section id="waiting" class="hero">
         <div class="sender">
@@ -87,6 +97,7 @@
         <button id="open" class="primary wide" hidden></button>
         <button id="setup" class="primary wide" hidden>Open settings</button>
         <button id="start" class="primary wide" hidden>Start Mailcode</button>
+        <button id="resume" class="primary wide" hidden>Resume now</button>
         <button id="copyLink" hidden>Copy link</button>
         <button id="copy" hidden>Copy</button>
         <button id="again" hidden>Next</button>
@@ -101,6 +112,11 @@
         <span id="service" class="state" hidden></span>
         <span id="page" class="muted"></span>
       </footer>
+
+      <div class="popup-links">
+        <button id="pauseHour" class="link-button">Pause for an hour</button>
+        <button id="report" class="link-button" title="Copies a short summary of what Mailcode saw. No codes and no email text.">Report a problem</button>
+      </div>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

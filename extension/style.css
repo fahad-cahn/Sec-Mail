@@ -308,6 +308,23 @@ code { font: 12px var(--mono); background: var(--sunken); padding: 2px 6px; bord
 /* With nothing to say, the line at the bottom is not there at all. */
 .popup footer:not(:has(span:not([hidden]):not(:empty))) { display: none; }
 
+.site-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
+.site-row label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+select {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.popup-links { display: flex; justify-content: space-between; gap: 10px; padding: 0 2px; }
+.popup-links .link-button { font-size: 12px; color: var(--muted); padding: 2px; }
+.popup-links .link-button:hover { color: var(--accent); }
+
 /* ---- Settings page: a sidebar and one section at a time ---- */
 
 .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }

@@ -345,7 +345,7 @@
 
   // ---- The button next to the field -------------------------------------------
 
-  let settings = { token: "", pageButton: true, autoFill: true };
+  let settings = { token: "", pageButton: true, autoFill: true, siteRules: {} };
   let anchor = null; // the element the button sits beside
   let busy = false; // a request the user asked for is running
   let watching = false; // a background wait for the email is running
@@ -413,10 +413,13 @@
     const found = findField();
     const row = found ? (found.boxes ?? rowOf(found.field)) : [];
     anchorIsRow = row.length > 1;
-    anchor = found ? row.at(-1) : null;
+    // The site's own rule, set from the popup: "never" means no button and no
+    // waiting here; "ask" means the button, but nothing happens until it is clicked.
+    const rule = settings.siteRules?.[location.hostname];
+    anchor = found && rule !== "never" ? row.at(-1) : null;
     if (found) mount();
     placeButton();
-    if (!settings.autoFill || watching) return;
+    if (!settings.autoFill || watching || rule) return;
     // Start waiting for the email when a new empty code field shows up, or
     // when the page starts talking about an emailed code (once per address).
     if (found && !watched.has(found.field) && isEmpty(found)) {
@@ -586,6 +589,7 @@
           watching: Math.round((Date.now() - started) / 1000),
           skip: skipped,
         });
+        if (delivery?.stop) break; // paused, or switched off for this site
         if (!delivery || delivery.kind === "silent") {
           if (delivery?.skip) skipped.push(delivery.skip);
           await sleep(2000);
@@ -621,12 +625,29 @@
     } else if (message?.type === "mailcode-status") {
       // For the popup: what Mailcode sees on this page.
       reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching });
+    } else if (message?.type === "mailcode-diagnose") {
+      // For "Report a problem": what the page looks like to Mailcode. No text
+      // from the page, no values, nothing that says who the user is.
+      const inputs = allInputs().filter(usable);
+      const found = findField();
+      reply({
+        textBoxes: inputs.length,
+        oneCharacterBoxes: inputs.filter((el) => el.maxLength === 1).length,
+        markedAsOneTimeCode: inputs.some((el) => el.autocomplete === "one-time-code"),
+        fieldFound: Boolean(found),
+        fieldIsRow: Boolean(found?.boxes) || (found ? rowOf(found.field).length > 1 : false),
+        pageAsksForCode: pageAsksForCode(),
+        pageIsShort: (document.body?.innerText ?? "").length <= SHORT_PAGE,
+        insideFrame: window.top !== window,
+        frames: document.querySelectorAll("iframe").length,
+        waiting: watching,
+      });
     }
   });
 
   // ---- Start ------------------------------------------------------------------
 
-  const wanted = { token: "", pageButton: true, autoFill: true };
+  const wanted = { token: "", pageButton: true, autoFill: true, siteRules: {} };
   chrome.storage.local.get(wanted).then((saved) => {
     settings = saved;
     look();

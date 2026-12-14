@@ -38,7 +38,7 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x0002, 0x0100
 IMAGE_ICON, LR_LOADFROMFILE, LR_DEFAULTSIZE = 1, 0x0010, 0x0040
-START_STOP, OPEN_SETTINGS, QUIT = 1, 2, 3
+START_STOP, OPEN_SETTINGS, QUIT, PAUSE = 1, 2, 3, 4
 
 
 class WNDCLASS(ctypes.Structure):
@@ -128,6 +128,32 @@ def stop_service(config: dict) -> None:
         pass
 
 
+def paused_until(config: dict) -> float:
+    """When the current pause ends, or 0 when Mailcode is not paused (or not running)."""
+    import json
+
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{config['port']}/v1/ping", headers={"Authorization": f"Bearer {config['token']}"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as answer:
+            return float(json.load(answer).get("paused_until") or 0)
+    except (OSError, ValueError):
+        return 0.0
+
+
+def pause(config: dict, minutes: int) -> None:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{config['port']}/v1/pause?minutes={minutes}",
+        method="POST",
+        headers={"Authorization": f"Bearer {config['token']}"},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=5).close()
+    except OSError:
+        pass
+
+
 def open_settings() -> None:
     """Open the extension's settings page in the browser it is installed in."""
     import json
@@ -188,9 +214,15 @@ class Tray:
         return bool(shell32.Shell_NotifyIconW(action, ctypes.byref(self._data())))
 
     def _menu(self) -> None:
+        until = paused_until(self.config) if self.is_running else 0.0
+        state = "Mailcode is stopped"
+        if self.is_running:
+            state = f"Paused until {time.strftime('%H:%M', time.localtime(until))}" if until else "Mailcode is running"
         menu = user32.CreatePopupMenu()
-        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, "Mailcode is running" if self.is_running else "Mailcode is stopped")
+        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state)
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+        if self.is_running:
+            user32.AppendMenuW(menu, MF_STRING, PAUSE, "Resume" if until else "Pause for an hour")
         user32.AppendMenuW(menu, MF_STRING, START_STOP, "Stop" if self.is_running else "Start")
         user32.AppendMenuW(menu, MF_STRING, OPEN_SETTINGS, "Settings")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
@@ -207,6 +239,8 @@ class Tray:
                 start_service(self.config["port"])
             time.sleep(1.5)
             self._show(NIM_MODIFY)
+        elif choice == PAUSE:
+            pause(self.config, 0 if until else 60)
         elif choice == OPEN_SETTINGS:
             open_settings()
         elif choice == QUIT:

@@ -132,6 +132,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(202, {"started": True})
             except AccountError as error:
                 self._send(409, {"error": str(error)})
+        elif url.path == "/v1/pause":
+            # "Pause for an hour", from the popup, the settings or the tray icon. 0 minutes resumes.
+            try:
+                minutes = min(max(float(parse_qs(url.query).get("minutes", ["60"])[0]), 0), 24 * 60)
+            except ValueError:
+                minutes = 60
+            self._send(200, {"paused_until": self.finder.pause(minutes)})
         elif url.path == "/v1/shutdown":
             self._send(200, {"stopping": True})
             log.info("Stopped from the settings page.")
@@ -194,7 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._allowed():
             return
-        if url.path == "/v1/status":
+        if url.path == "/v1/ping":
+            # A quick "are you there, are you paused" that reads no mailbox.
+            self._send(200, {"paused_until": self.finder.paused_until if self.finder.paused else 0})
+        elif url.path == "/v1/status":
             config = self.finder.config
             self._send(
                 200,
@@ -209,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
                         "outlook": bool(settings.outlook_client_id(config)),
                     },
                     "signin": self.signins.state,
+                    "paused_until": self.finder.paused_until if self.finder.paused else 0,
                 },
             )
         elif url.path == "/v1/code":
@@ -244,7 +255,8 @@ class Handler(BaseHTTPRequestHandler):
         exclude = set(query.get("exclude", []))
         found, problems = self.finder.find(site, wait, exclude)
         if not found:
-            self._send(200, {"code": None, "link": None, "problems": problems})
+            paused = self.finder.paused_until if self.finder.paused else 0
+            self._send(200, {"code": None, "link": None, "problems": problems, "paused_until": paused})
             return
         self._send(200, {**self._describe(found), "problems": problems})
 

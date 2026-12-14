@@ -10,6 +10,10 @@ import {
   getSettings,
   getStatus,
   newerVersion,
+  clock,
+  pause,
+  setSiteRule,
+  siteRules,
   helper,
   removeMailbox,
   setAutostart,
@@ -106,6 +110,7 @@ const KINDS = {
   eml_dir: "Folder of saved emails",
 };
 let hasHelper = false;
+let pausedUntil = 0;
 let running = false;
 let canAdd = { gmail: false, outlook: false };
 
@@ -115,12 +120,12 @@ function showState(kind, title, summary) {
   $("connectionSummary").textContent = summary;
   // The corner of the sidebar stays quiet while all is well, and only speaks up when it is not.
   $("sideState").hidden = kind !== "stopped";
-  $("sideState").textContent = running ? "Needs attention" : "Not running";
+  $("sideState").textContent = pausedUntil ? "Paused" : running ? "Needs attention" : "Not running";
   $("sideState").className = "state caution";
   // Start and Stop need the helper; without it only the status is shown.
-  $("power").hidden = !hasHelper || kind === "checking";
-  $("power").textContent = running ? "Stop" : "Start";
-  $("power").className = running ? "" : "primary";
+  $("power").hidden = (!hasHelper && !pausedUntil) || kind === "checking";
+  $("power").textContent = pausedUntil ? "Resume" : running ? "Stop" : "Start";
+  $("power").className = running && !pausedUntil ? "" : "primary";
 }
 
 function showMailboxes(status) {
@@ -201,7 +206,9 @@ async function check() {
       : working === count
         ? `Watching ${count} ${count === 1 ? "mailbox" : "mailboxes"} for sign-in codes.`
         : `${working} of ${count} mailboxes connected.`;
-    showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
+    pausedUntil = status.paused_until || 0;
+    if (pausedUntil) showState("stopped", "Mailcode is paused", `It starts again by itself at ${clock(pausedUntil)}.`);
+    else showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
     showMailboxes(status);
     checkProblems(); // keep the mark on the toolbar icon in step with what is shown here
     $("signingIn").hidden = !status.signin?.running;
@@ -225,6 +232,13 @@ async function check() {
 }
 
 $("power").addEventListener("click", async () => {
+  if (pausedUntil) {
+    await pause(0);
+    pausedUntil = 0;
+    await check();
+    toast("Mailcode is running");
+    return;
+  }
   $("power").disabled = true;
   showState("checking", running ? "Stopping…" : "Starting…", "");
   if (running) await stopService();
@@ -401,6 +415,33 @@ window.addEventListener("focus", () => {
   if (!$("addDialog").open) check();
 });
 
+// ---- Sites with their own rule -----------------------------------------------------
+
+async function showSiteRules() {
+  const rules = Object.entries(await siteRules());
+  if (!rules.length) {
+    $("siteRules").replaceChildren(
+      emptyRow("None", 'In the Mailcode popup, "On this site" lets you turn Mailcode off for a site or make it ask first.'),
+    );
+    return;
+  }
+  $("siteRules").replaceChildren(
+    ...rules.map(([site, rule]) => {
+      const row = element("li");
+      const words = element("div", "setting");
+      words.append(element("strong", "", site), element("span", "muted", rule === "never" ? "Mailcode is off here" : "Always asks before filling"));
+      const remove = element("button", "quiet", "Back to automatic");
+      remove.addEventListener("click", async () => {
+        await setSiteRule(site, "auto");
+        toast("Saved");
+      });
+      row.append(avatarFor(site), words, remove);
+      return row;
+    }),
+  );
+}
+chrome.storage.onChanged.addListener((changes) => changes.siteRules && showSiteRules());
+
 // ---- History ---------------------------------------------------------------------
 
 const HOW = { filled: "Filled in", shown: "Shown", offered: "Link offered", popup: "Opened in the popup" };
@@ -482,6 +523,7 @@ const settings = await getSettings();
 $("updateCheck").checked = (await chrome.storage.local.get({ updateCheck: true })).updateCheck;
 showTheme();
 showUpdate();
+showSiteRules();
 checkForUpdate().then(showUpdate);
 $("pageButton").checked = settings.pageButton;
 $("autoFill").checked = settings.autoFill;

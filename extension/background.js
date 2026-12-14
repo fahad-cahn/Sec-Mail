@@ -18,6 +18,7 @@ import {
   ageText,
   checkForUpdate,
   checkProblems,
+  clock,
   copyInBackground,
   fetchCode,
   isTrusted,
@@ -27,6 +28,7 @@ import {
   senderDomain,
   senderText,
   siteOf,
+  siteRules,
   pair,
   record,
   showBadge,
@@ -55,11 +57,18 @@ async function resolve(tab, options) {
 
 async function decide(tab, { auto, watching = 0, skip = [] }) {
   const site = siteOf(tab.url ?? "");
+  // A site with its own rule ("never" or "always ask") gets nothing unasked.
+  if (auto && (await siteRules())[site]) return { kind: "silent", stop: true };
   let result;
   try {
     result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip });
   } catch (error) {
     return auto ? { kind: "silent" } : { kind: "none", text: error.message };
+  }
+
+  if (result.paused_until) {
+    if (auto) return { kind: "silent", stop: true };
+    return { kind: "none", text: `Mailcode is paused until ${clock(result.paused_until)}. Click the Mailcode icon to resume.` };
   }
 
   const from = result.sender_email ? `From ${senderText(result)}, ${ageText(result.age_seconds)}` : "";

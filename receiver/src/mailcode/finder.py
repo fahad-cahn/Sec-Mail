@@ -49,6 +49,7 @@ class Finder:
         self._last: tuple[float, list[Message], dict[str, str]] | None = None
         self._full_at = 0.0
         self._practice: list[Message] = []
+        self.paused_until = 0.0  # "pause for an hour": no code is handed out before this time
         # Which mailbox each site's codes arrive in, learned as codes are found.
         self._sites_file = settings.DATA_DIR / "sites.json"
         try:
@@ -61,6 +62,17 @@ class Finder:
         with self._lock:
             self.sources = [sources.build(account, self.config) for account in self.config["accounts"]]
             self._last = None
+
+    # ---- Pausing ---------------------------------------------------------------
+
+    def pause(self, minutes: float) -> float:
+        """Hand out nothing for `minutes` (0 ends a pause). Returns when the pause ends, or 0."""
+        self.paused_until = time.time() + minutes * 60 if minutes > 0 else 0.0
+        return self.paused_until
+
+    @property
+    def paused(self) -> bool:
+        return time.time() < self.paused_until
 
     # ---- The practice page ------------------------------------------------------
 
@@ -172,6 +184,8 @@ class Finder:
         older one (up to `max_age_minutes`) is only returned when nothing newer
         shows up while waiting.
         """
+        if self.paused:
+            return None, {}
         deadline = time.time() + wait
         prefer = self._preferred(site)
         while True:
@@ -187,6 +201,8 @@ class Finder:
 
     def recent(self, site: str, limit: int = 6) -> list[Found]:
         """The codes and sign-in links of the last few minutes, newest first."""
+        if self.paused:
+            return []
         messages, _ = self._read_all(time.time() - self.config["max_age_minutes"] * 60)
         found = [f for f in self._all(messages, site, set()) if f.message.account != PRACTICE]
         found.sort(key=lambda f: f.message.received, reverse=True)
