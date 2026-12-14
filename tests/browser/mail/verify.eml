@@ -1,0 +1,9 @@
+From: Local Test Site <noreply@localhost>
+To: me@example.test
+Subject: Welcome! Please verify your email
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Thanks for signing up.</p>
+<p><a href="https://localhost.test/account/verify?token=abcdef">Verify email address</a></p>
+<p><a href="https://localhost.test/help">Help</a></p></body></html>

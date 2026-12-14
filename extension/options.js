@@ -1,6 +1,7 @@
 import {
   DEFAULT_ADDRESS,
   addMailbox,
+  addMailboxWithPassword,
   getSettings,
   getStatus,
   helper,
@@ -66,7 +67,8 @@ function confirmButton(label, action) {
   return button;
 }
 
-const KINDS = { gmail: "Gmail", outlook: "Outlook", eml_dir: "Folder of saved emails" };
+const KINDS = { gmail: "Gmail", outlook: "Outlook", imap: "App password", eml_dir: "Folder of saved emails" };
+let canAdd = { gmail: false, outlook: false };
 let hasHelper = false;
 let running = false;
 
@@ -140,6 +142,7 @@ async function check() {
         : `${working} of ${count} mailboxes connected`;
     showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
     showMailboxes(status);
+    canAdd = status.can_add ?? canAdd;
     $("addNote").textContent = "";
     $("signingIn").hidden = !status.signin?.running;
     $("formMessage").textContent = "";
@@ -200,8 +203,42 @@ async function add(kind) {
   $("addNote").textContent = note;
   $("addNote").className = note ? "warn" : "muted";
 }
-$("addGmail").addEventListener("click", () => add("gmail"));
+// Gmail signs in with one click when a Google app is set up on this computer;
+// otherwise it goes the app-password way, which needs none.
+$("addGmail").addEventListener("click", () => (canAdd.gmail ? add("gmail") : openPasswordForm(false)));
 $("addOutlook").addEventListener("click", () => add("outlook"));
+
+function openPasswordForm(other) {
+  $("passwordForm").hidden = false;
+  $("gmailSteps").hidden = other;
+  $("hostRow").hidden = !other;
+  $("otherProvider").textContent = other ? "It is Gmail" : "Not Gmail?";
+  $("passwordTitle").textContent = other ? "Add a mailbox with its password" : "Add Gmail with an app password";
+  $("passwordAddress").placeholder = other ? "you@example.com" : "you@gmail.com";
+  $("passwordMessage").textContent = "";
+  $("passwordAddress").focus();
+}
+$("addPassword").addEventListener("click", () => openPasswordForm(false));
+$("otherProvider").addEventListener("click", () => openPasswordForm($("hostRow").hidden));
+$("passwordClose").addEventListener("click", () => ($("passwordForm").hidden = true));
+$("passwordForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("passwordSave").disabled = true;
+  $("passwordMessage").textContent = "Signing in…";
+  $("passwordMessage").className = "muted";
+  try {
+    const host = $("hostRow").hidden ? "" : $("passwordHost").value.trim();
+    await addMailboxWithPassword($("passwordAddress").value.trim(), $("passwordValue").value, host);
+    toast(`Added ${$("passwordAddress").value.trim()}`);
+    $("passwordForm").reset();
+    $("passwordForm").hidden = true;
+    await check();
+  } catch (error) {
+    $("passwordMessage").textContent = error.message;
+    $("passwordMessage").className = "warn";
+  }
+  $("passwordSave").disabled = false;
+});
 
 $("save").addEventListener("click", async () => {
   await chrome.storage.local.set({

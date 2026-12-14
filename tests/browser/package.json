@@ -1,0 +1,8 @@
+{
+  "name": "mailcode-browser-tests",
+  "private": true,
+  "description": "Drives the Mailcode extension in a real browser. Run with run.ps1.",
+  "devDependencies": {
+    "playwright-core": "^1.49.1"
+  }
+}

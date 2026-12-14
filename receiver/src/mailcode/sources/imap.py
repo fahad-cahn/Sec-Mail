@@ -1,0 +1,143 @@
+"""Any mailbox that speaks IMAP, signed in with an address and a password.
+
+This is the route for Gmail without a registered Google app: the user makes
+an "app password" in their Google account and gives it to Mailcode. It also
+works for other providers (iCloud, Yahoo, Fastmail, a company server).
+
+The mailbox is opened read-only, so nothing is marked as read or changed.
+Unlike the Gmail and Outlook sign-ins, the password itself would allow more
+than reading; Mailcode only ever reads.
+"""
+
+import imaplib
+import re
+import threading
+import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+from mailcode import config
+from mailcode.sources import Message, SourceError
+from mailcode.sources.parse import parse_email
+
+TIMEOUT = 20
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_LOCAL_HOSTS = ("127.0.0.1", "localhost")  # only these may be reached without encryption (for tests)
+
+
+def split_host(host: str) -> tuple[str, int]:
+    """'imap.example.com:993' -> ('imap.example.com', 993); the port is optional."""
+    name, _, port = host.strip().partition(":")
+    return name, int(port) if port.isdigit() else 993
+
+
+def connect(host: str, address: str, password: str) -> imaplib.IMAP4:
+    """Sign in. Raises SourceError with a reason the user can act on."""
+    name, port = split_host(host)
+    try:
+        if name in _LOCAL_HOSTS:
+            connection = imaplib.IMAP4(name, port, timeout=TIMEOUT)
+        else:
+            connection = imaplib.IMAP4_SSL(name, port, timeout=TIMEOUT)
+    except (OSError, imaplib.IMAP4.error) as error:  # unreachable, or not a mail server at all
+        raise SourceError(f"could not reach the mail server {name}.") from error
+    try:
+        connection.login(address, password)
+    except imaplib.IMAP4.error as error:
+        raise SourceError(
+            "the mail server did not accept the address and password. For Gmail it must be an "
+            "app password, not your normal one."
+        ) from error
+    return connection
+
+
+def _all_mail(connection: imaplib.IMAP4) -> str:
+    """The folder that holds everything (Gmail's "All Mail", whatever its language), else the inbox."""
+    try:
+        status, folders = connection.list()
+    except imaplib.IMAP4.error:
+        return "INBOX"
+    for line in folders if status == "OK" else []:
+        text = line.decode("utf-8", "replace") if isinstance(line, bytes) else ""
+        if "\\All" in text:
+            match = re.search(r'"([^"]+)"\s*$', text)
+            if match:
+                return f'"{match.group(1)}"'
+    return "INBOX"
+
+
+class ImapSource:
+    def __init__(self, name: str, address: str, host: str):
+        self.name = name
+        self._address = address
+        self._host = host
+        self._file = config.token_file("imap", name)
+        self._lock = threading.Lock()
+        self._connection: imaplib.IMAP4 | None = None
+        self._seen: dict[bytes, Message] = {}
+
+    def _password(self) -> str:
+        import json
+
+        from mailcode.protect import unprotect
+
+        if not self._file.exists():
+            raise SourceError("its saved password is missing. Remove the mailbox and add it again.")
+        try:
+            return unprotect(json.loads(self._file.read_text(encoding="utf-8"))["password"])
+        except (OSError, ValueError, KeyError) as error:
+            raise SourceError("its saved password cannot be read. Remove the mailbox and add it again.") from error
+
+    def _open(self) -> imaplib.IMAP4:
+        if self._connection is not None:
+            try:
+                self._connection.noop()
+                return self._connection
+            except (imaplib.IMAP4.error, OSError):
+                self._connection = None
+        connection = connect(self._host, self._address, self._password())
+        connection.select(_all_mail(connection), readonly=True)
+        self._connection = connection
+        return connection
+
+    def recent(self, since: float) -> list[Message]:
+        """Messages that arrived after `since`, newest first."""
+        with self._lock:
+            try:
+                return self._recent(since)
+            except (imaplib.IMAP4.error, OSError) as error:
+                self._connection = None  # start afresh next time
+                raise SourceError("the connection to the mail server broke.") from error
+
+    def _recent(self, since: float) -> list[Message]:
+        connection = self._open()
+        # IMAP can only search by day, so ask for the day and sort the times out here.
+        day = datetime.fromtimestamp(since - 86400, timezone.utc)
+        status, found = connection.uid("SEARCH", None, f"SINCE {day.day}-{_MONTHS[day.month - 1]}-{day.year}")
+        if status != "OK":
+            raise SourceError("the mail server refused the search.")
+        newest = found[0].split()[-12:]
+        messages = []
+        for uid in reversed(newest):
+            message = self._seen.get(uid)
+            if message is None:
+                message = self._read(connection, uid)
+                if message is None:
+                    continue
+                self._seen[uid] = message
+            if message.received >= since:
+                messages.append(message)
+        self._seen = {uid: m for uid, m in self._seen.items() if m.received >= time.time() - 86400}
+        return sorted(messages, key=lambda m: m.received, reverse=True)
+
+    def _read(self, connection: imaplib.IMAP4, uid: bytes) -> Message | None:
+        status, parts = connection.uid("FETCH", uid, "(INTERNALDATE BODY.PEEK[])")
+        if status != "OK" or not parts or not isinstance(parts[0], tuple):
+            return None
+        header, raw = parts[0]
+        arrived = re.search(rb'INTERNALDATE "([^"]+)"', header)
+        try:
+            received = parsedate_to_datetime(arrived.group(1).decode().replace("-", " ", 2)).timestamp()
+        except (AttributeError, TypeError, ValueError):
+            received = time.time()
+        return Message(id=uid.decode(), account=self.name, received=received, **parse_email(raw))

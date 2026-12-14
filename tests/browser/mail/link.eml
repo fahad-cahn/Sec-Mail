@@ -1,0 +1,10 @@
+From: Local Test Site <noreply@localhost>
+To: me@example.test
+Subject: Your sign-in link
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Hello,</p><p>Click the button below to sign in. No password needed.</p>
+<p><a href="https://localhost.test/auth/magic?token=abcdef">Sign in to Local Test Site</a></p>
+<p><a href="https://localhost.test/help">Help</a> · <a href="https://localhost.test/unsubscribe">Unsubscribe</a></p>
+</body></html>

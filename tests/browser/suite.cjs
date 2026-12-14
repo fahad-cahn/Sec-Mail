@@ -1,0 +1,397 @@
+// Drives the extension in a throwaway Edge profile against a demo service (port 8399)
+// that reads the emails in a folder. Start it with run.ps1, which sets everything up.
+const path = require("path");
+const http = require("http");
+const os = require("os");
+const fs = require("fs");
+const net = require("net");
+const { chromium } = require("playwright-core");
+
+const EXT = path.resolve(__dirname, "../../extension");
+const MAIL = process.env.MAILCODE_TEST_MAIL;
+const SHOTS = process.env.MAILCODE_TEST_SHOTS;
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const shell = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
+<body style="font-family:system-ui;max-width:420px;margin:60px auto">
+<h2>Check your email</h2><p>We sent you a code.</p>${body}</body>`;
+const PAGES = {
+  "/": shell(`<form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form>`),
+  "/boxes": shell(`<form>${'<input maxlength="1" class="box" style="width:38px;height:44px;font-size:20px;text-align:center;margin-right:6px">'.repeat(6)}</form>`),
+  "/plain": shell(`<form><label>Code <input id="one" name="code" style="font-size:18px;padding:8px"></label></form>`),
+  "/unnamed": shell(`<p>Enter the verification code from your inbox.</p><input id="one" style="font-size:18px;padding:8px">`),
+  "/words": shell(`<p>Enter the 6-digit code to continue.</p><div contenteditable id="fake" style="border:1px solid #999;height:36px;width:200px"></div>`),
+  "/shadow": shell(`<code-box></code-box><script>
+    class CodeBox extends HTMLElement { connectedCallback() {
+      this.attachShadow({ mode: "open" }).innerHTML = '<input id="inner" autocomplete="one-time-code" style="font-size:18px;padding:8px">';
+    } }
+    customElements.define("code-box", CodeBox);</script>`),
+  "/nothing": `<!doctype html><meta charset="utf-8"><title>Notes</title><body style="font-family:system-ui;margin:60px"><h2>My notes</h2><input id="one" style="font-size:18px;padding:8px"></body>`,
+  "/row": shell(`<p>Enter this code to continue.</p><div><input class="r" autocomplete="one-time-code" style="width:50px;height:50px">${'<input class="r" style="width:50px;height:50px">'.repeat(5)}</div>`),
+  "/verify": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto"><h2>Confirm your email</h2><p>We sent you an email with a verification link. Click the link to finish.</p></body>`,
+  "/promo": shell(`<form><label>Promo code <input id="one" name="promo_code"></label></form>`),
+};
+
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push(ok);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -> " + detail : ""}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Make only the named emails recent; everything else becomes two hours old.
+const only = (...names) => {
+  for (const file of fs.readdirSync(MAIL)) {
+    const when = names.includes(file) ? new Date() : new Date(Date.now() - 7200e3);
+    fs.utimesSync(path.join(MAIL, file), when, when);
+  }
+};
+
+(async () => {
+  const site = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(PAGES[req.url] ?? PAGES["/"]);
+  });
+  await new Promise((done) => site.listen(8765, "127.0.0.1", done));
+
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mailcode-test-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "msedge",
+    headless: false,
+    viewport: { width: 900, height: 520 },
+    // The helper on this computer must not be used by tests: it would reach the real service.
+    env: { ...process.env, MAILCODE_NO_HOST: "1" },
+    args: ["--headless=new", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  try {
+    const worker =
+      context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker", { timeout: 15000 }));
+    const id = new URL(worker.url()).host;
+    for (let i = 0; i < 40; i++) {
+      if (await worker.evaluate(() => typeof chrome !== "undefined" && !!chrome.storage).catch(() => false)) break;
+      await sleep(250);
+    }
+    const set = (values) => worker.evaluate((v) => chrome.storage.local.set(v), values);
+    const fresh = () => worker.evaluate(() => chrome.storage.session.clear());
+    const shortcut = (url) =>
+      worker.evaluate(async (u) => {
+        const [tab] = await chrome.tabs.query({ url: u + "*" });
+        chrome.commands.onCommand.dispatch("grab-code", tab);
+      }, url);
+    await set({ address: "http://127.0.0.1:8399", token: "demo-token", autoFill: false });
+    // Web test pages all reuse one tab, so a run does not litter Alt+Tab with windows.
+    let webPage = null;
+    const open = async (url) => {
+      if (url.startsWith("chrome-extension://")) {
+        const own = await context.newPage();
+        await own.goto(url);
+        await own.bringToFront();
+        return own;
+      }
+      if (!webPage) {
+        webPage = await context.newPage();
+        webPage.close = async () => {
+          await webPage.goto("about:blank");
+        };
+      }
+      await webPage.goto(url);
+      await webPage.bringToFront();
+      return webPage;
+    };
+    // A page that says "we sent you a link": the link card should appear by itself.
+    const popup0Shot = async () => {
+      only();
+      await sleep(3000);
+      const waiting = await open("http://localhost:8765/verify");
+      await sleep(4000);
+      only("verify.eml");
+      await sleep(9000);
+      await waiting.screenshot({ path: path.join(SHOTS, "verify-card.png") });
+      const tabs = context.pages().length;
+      check("a verify link is offered but not opened by itself", context.pages().length === tabs && waiting.url().endsWith("/verify"));
+      await waiting.close();
+      await fresh();
+      only("link.eml");
+      await sleep(3000);
+    };
+    const filledWith = (page, expected, ms = 12000) =>
+      page.waitForFunction((v) => document.querySelector("#one")?.value === v, expected, { timeout: ms }).then(() => true, () => false);
+
+    // --- Settings page
+    const options = await open(`chrome-extension://${id}/options.html`);
+    await options.setViewportSize({ width: 900, height: 900 });
+    await options.waitForSelector("#mailboxes .pill");
+    const listed = (await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: mailbox listed as connected", listed.includes("demo") && listed.includes("Connected") && listed.includes("Folder of saved emails"), listed);
+    check("settings: status says running", (await options.innerText("#connectionState")) === "Mailcode is running", await options.innerText("#statusCard"));
+    check("settings: connect-by-hand is tucked away", !(await options.isVisible("#connectionForm")));
+    check("settings: no start/stop button without the helper", !(await options.isVisible("#power")) && (await options.isVisible("#helperMissing")));
+    check("settings: shortcut shown", (await options.locator("#shortcut kbd").count()) >= 2, (await options.innerText("#shortcut")).split("\n").join("+"));
+    await sleep(600);
+    await options.screenshot({ path: path.join(SHOTS, "options.png"), fullPage: true });
+
+    await options.click("#advanced summary");
+    await options.fill("#token", "wrong");
+    await options.click("#save");
+    for (let i = 0; i < 20 && !(await options.innerText("#formMessage")); i++) await sleep(300);
+    check("settings: a wrong token is explained", (await options.innerText("#formMessage")).includes("token is wrong"), await options.innerText("#formMessage"));
+    await options.fill("#token", "demo-token");
+    await options.click("#save");
+    for (let i = 0; i < 20 && (await options.innerText("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
+    check("settings: the right token connects and closes the form", (await options.innerText("#connectionState")) === "Mailcode is running" && !(await options.isVisible("#connectionForm")));
+
+    // --- Adding a mailbox with an app password, against a tiny mail server inside this test
+    const imap = net.createServer((socket) => {
+      socket.write("* OK ready\r\n");
+      socket.on("data", (data) => {
+        for (const line of data.toString().split("\r\n").filter(Boolean)) {
+          const [tag, ...rest] = line.split(" ");
+          const command = rest.join(" ").toUpperCase();
+          if (command.startsWith("LOGIN") && !line.includes("right-password")) socket.write(`${tag} NO wrong\r\n`);
+          else if (command.startsWith("CAPABILITY")) socket.write(`* CAPABILITY IMAP4rev1\r\n${tag} OK done\r\n`);
+          else if (command.startsWith("LIST")) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n${tag} OK done\r\n`);
+          else if (command.startsWith("EXAMINE")) socket.write(`* 0 EXISTS\r\n${tag} OK done\r\n`);
+          else if (command.startsWith("UID SEARCH")) socket.write(`* SEARCH\r\n${tag} OK done\r\n`);
+          else if (command.startsWith("LOGOUT")) socket.end(`* BYE\r\n${tag} OK done\r\n`);
+          else socket.write(`${tag} OK done\r\n`);
+        }
+      });
+      socket.on("error", () => {});
+    });
+    await new Promise((done) => imap.listen(0, "127.0.0.1", done));
+    await options.click("#addGmail");
+    check("settings: without a Google app, Add Gmail offers the app-password steps", (await options.isVisible("#passwordForm")) && (await options.isVisible("#gmailSteps")) && !(await options.isVisible("#hostRow")));
+    await sleep(400);
+    await options.screenshot({ path: path.join(SHOTS, "options-password.png"), fullPage: true });
+    await options.click("#otherProvider");
+    await options.fill("#passwordAddress", "someone@example.test");
+    await options.fill("#passwordHost", `127.0.0.1:${imap.address().port}`);
+    await options.fill("#passwordValue", "not it");
+    await options.click("#passwordSave");
+    for (let i = 0; i < 30 && !/accept/.test(await options.innerText("#passwordMessage")); i++) await sleep(300);
+    check("settings: a wrong app password is explained", (await options.innerText("#passwordMessage")).includes("did not accept"), await options.innerText("#passwordMessage"));
+    await options.fill("#passwordValue", "right -password");
+    await options.click("#passwordSave");
+    for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
+    const added =(await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: the right app password adds the mailbox", added.includes("someone@example.test") && added.includes("App password") && !(await options.isVisible("#passwordForm")), added);
+    await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
+    await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
+    for (let i = 0; i < 30 && (await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
+    check("settings: and it can be removed again", !(await options.innerText("#mailboxes")).includes("someone@example.test"));
+    imap.close();
+    await options.click("#autoFill");
+    check("settings: a switch saves at once", (await worker.evaluate(async () => (await chrome.storage.local.get("autoFill")).autoFill)) === true);
+    await options.click("#autoFill");
+
+    // --- Auto-fill off: nothing happens until asked
+    only("site.eml");
+    let page = await open("http://localhost:8765/");
+    await sleep(2500);
+    check("auto-fill off: field stays empty", (await page.inputValue("#one")) === "");
+    await page.screenshot({ path: path.join(SHOTS, "button.png") });
+    await shortcut("http://localhost:8765/");
+    check("shortcut fills a matching site", await filledWith(page, "640915"), await page.inputValue("#one"));
+    await sleep(300);
+    await page.screenshot({ path: path.join(SHOTS, "filled.png") });
+    await page.close();
+
+    // --- Auto-fill on
+    await set({ autoFill: true });
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/");
+    check("auto-fill fills a fresh code from a matching sender", await filledWith(page, "640915"));
+    await page.reload();
+    await sleep(3000);
+    check("auto-fill does not reuse a code after reload", (await page.inputValue("#one")) === "");
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/boxes");
+    const boxes = await page
+      .waitForFunction(() => [...document.querySelectorAll(".box")].map((b) => b.value).join("") === "640915", null, { timeout: 12000 })
+      .then(() => true, () => false);
+    check("auto-fill fills six one-character boxes", boxes);
+    await page.screenshot({ path: path.join(SHOTS, "boxes.png") });
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/plain");
+    check("auto-fill also fills a field simply named 'code'", await filledWith(page, "640915"));
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/unnamed");
+    check("fills an unnamed field when the page asks for a code", await filledWith(page, "640915"));
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/shadow");
+    const inShadow = await page
+      .waitForFunction(() => document.querySelector("code-box").shadowRoot.querySelector("#inner").value === "640915", null, { timeout: 12000 })
+      .then(() => true, () => false);
+    check("fills a field inside a page component", inShadow);
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/nothing");
+    await sleep(4000);
+    check("an ordinary page with a text box is left alone", (await page.inputValue("#one")) === "");
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/words");
+    await sleep(4000);
+    await page.screenshot({ path: path.join(SHOTS, "words-only.png") });
+    const status = await options.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: "http://localhost:8765/words" });
+      return chrome.tabs.sendMessage(tab.id, { type: "mailcode-status" });
+    });
+    check("a page with no field but the right wording is recognised", status.asks === true && status.field === false, JSON.stringify(status));
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/row");
+    const spread = await page
+      .waitForFunction(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|") === "6|4|0|9|1|5", null, { timeout: 12000 })
+      .then(() => true, () => false);
+    check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
+    await page.close();
+
+    // The email arrives a while after the page is opened
+    await fresh();
+    only();
+    await sleep(3000);
+    page = await open("http://localhost:8765/");
+    await sleep(7000);
+    check("still empty while no email has arrived", (await page.inputValue("#one")) === "");
+    only("site.eml");
+    check("fills once the email arrives later", await filledWith(page, "640915", 20000));
+    await page.screenshot({ path: path.join(SHOTS, "auto-filled.png") });
+    await page.close();
+
+    await fresh();
+    only("site.eml");
+    page = await open("http://localhost:8765/promo");
+    await shortcut("http://localhost:8765/promo");
+    await sleep(3000);
+    check("a promo-code field is never filled", (await page.inputValue("#one")) === "");
+    await page.close();
+
+    // --- A site that does not match the sender
+    await fresh();
+    only("site.eml");
+    page = await open("http://127.0.0.1:8765/");
+    await sleep(3000);
+    check("auto-fill ignores a sender that is not the site", (await page.inputValue("#one")) === "");
+    check("the page's own content never holds the code", !(await page.content()).includes("640915"));
+    await page.screenshot({ path: path.join(SHOTS, "unmatched-auto.png") });
+    await fresh();
+    only("site.eml");
+    await page.reload();
+    await shortcut("http://127.0.0.1:8765/");
+    await sleep(3000);
+    check("shortcut does not fill it either", (await page.inputValue("#one")) === "");
+    await page.screenshot({ path: path.join(SHOTS, "unmatched.png") });
+
+    // Trusting that sender for this site
+    await set({ trustedSenders: { "127.0.0.1": ["localhost"] } });
+    await fresh();
+    only("site.eml");
+    await page.reload();
+    check("a trusted sender is filled in", await filledWith(page, "640915"));
+    await options.bringToFront();
+    await options.waitForSelector("#trusted button");
+    const trustedText = (await options.innerText("#trusted")).split("\n").join(" | ");
+    check("settings lists the trusted sender", trustedText.includes("localhost") && trustedText.includes("127.0.0.1"), trustedText);
+    await options.screenshot({ path: path.join(SHOTS, "options-trusted.png"), fullPage: true });
+    await options.click("#trusted button");
+    await options.waitForSelector("#trusted .empty");
+    check("and can remove it", (await options.innerText("#trusted")).includes("None yet"));
+    await page.bringToFront();
+
+    // --- Popup "Fill in" goes through the background worker
+    const viaPopup = await options.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: "http://127.0.0.1:8765/*" });
+      return chrome.runtime.sendMessage({ type: "mailcode-fill-tab", tabId: tab.id, code: "135790", text: "From test" });
+    });
+    check("popup 'Fill in' fills the tab", viaPopup?.filled === true && (await page.inputValue("#one")) === "135790");
+    await page.close();
+
+    // --- Sign-in link
+    await fresh();
+    only("link.eml");
+    await sleep(3000);
+    page = await open("http://localhost:8765/");
+    const tabsBefore = context.pages().length;
+    await sleep(2500);
+    check("a sign-in link is never acted on automatically", context.pages().length === tabsBefore && (await page.inputValue("#one")) === "");
+    await shortcut("http://localhost:8765/");
+    await sleep(2500);
+    await page.screenshot({ path: path.join(SHOTS, "link-notice.png") });
+    await page.close();
+
+    await fresh();
+    await popup0Shot();
+    const popup = await open(`chrome-extension://${id}/popup.html`);
+    await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 });
+    check("popup shows the sign-in link", (await popup.isVisible("#open")) && (await popup.innerText("#linkhost")) === "localhost.test", await popup.innerText("#linkhost"));
+    check("popup offers to copy the link", await popup.isVisible("#copyLink"));
+    await popup.screenshot({ path: path.join(SHOTS, "popup-link.png") });
+
+    // --- Popup with codes
+    await fresh();
+    only("site.eml", "old-other.eml");
+    await sleep(3000);
+    await popup.reload();
+    await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 });
+    await popup.waitForSelector("#recent:not([hidden])", { timeout: 8000 }).catch(() => {});
+    check("popup lists the earlier code", /\d{6}/.test(await popup.innerText("#recentList").catch(() => "")), (await popup.innerText("#recentList").catch(() => "")).split("\n").join(" "));
+    check("popup shows the service status", (await popup.innerText("#service")).includes("demo connected"), await popup.innerText("#service"));
+    check("popup shows a code", /^\d{6}$/.test(await popup.textContent("#code")), `${await popup.textContent("#code")} | ${await popup.innerText("#fromName")} | ${await popup.innerText("#note")}`);
+    await popup.screenshot({ path: path.join(SHOTS, "popup-code.png") });
+    const first = await popup.textContent("#code");
+    await popup.click("#again");
+    for (let i = 0; i < 80; i++) {
+      if ((await popup.isVisible("#result")) && (await popup.textContent("#code")) !== first) break;
+      await sleep(500);
+    }
+    check("'Next' moves to the other code", (await popup.textContent("#code")) !== first, await popup.textContent("#code"));
+
+    // --- Service not reachable
+    await set({ address: "http://127.0.0.1:8398" });
+    await popup.reload();
+    await popup.waitForSelector("#problem:not([hidden])", { timeout: 15000 });
+    check("popup explains when the service is not running", (await popup.innerText("#problem")).includes("not running"));
+    await popup.screenshot({ path: path.join(SHOTS, "popup-problem.png") });
+
+    // --- Removing a mailbox takes two clicks (this is last: it empties the demo setup)
+    await set({ address: "http://127.0.0.1:8399" });
+    await options.bringToFront();
+    await options.reload();
+    await options.waitForSelector("#mailboxes .pill");
+    await options.click("#mailboxes button");
+    check("settings: the first click on Remove only asks", (await options.innerText("#mailboxes button")) === "Remove?" && (await options.locator("#mailboxes .pill").count()) === 1);
+    await options.click("#mailboxes button");
+    await options.waitForSelector("#mailboxes .empty", { timeout: 10000 }).catch(() => {});
+    check("settings: the second click removes the mailbox", (await options.innerText("#mailboxes")).includes("No mailbox yet"), (await options.innerText("#statusCard")).split("\n").join(" | "));
+    await sleep(500);
+    await options.screenshot({ path: path.join(SHOTS, "options-empty.png"), fullPage: true });
+  } catch (error) {
+    check("run finished", false, error.message.split("\n")[0]);
+  } finally {
+    await context.close();
+    site.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+  console.log(results.every(Boolean) ? "\nALL PASSED" : "\nSOME FAILED");
+  process.exit(results.every(Boolean) ? 0 : 1);
+})();

@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.7).** Built for one person's own computer.
+> **Status: early version (v0.8).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -44,23 +44,30 @@ From then on Mailcode looks after itself:
 Run `Install.cmd` again if you move the Mailcode folder. To undo it:
 `powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall`.
 
-### App credentials for the sign-in
+### How each kind of mailbox signs in
 
-Signing in to Gmail or Outlook needs an app registration, because Google and
-Microsoft only hand out mail access to a registered app. Mailcode does not ship
-with one, so each installation brings its own, once:
+| Mailbox | What you do | What Mailcode can do with it |
+|---|---|---|
+| **Outlook** (personal accounts) | Click **Add Outlook** and sign in on Microsoft's page. | Read mail only (`Mail.Read`). |
+| **Gmail**, with an app password | Click **Add Gmail**, make an app password on Google's page (it needs 2-Step Verification), paste it. | An app password allows more than reading; Mailcode only reads. It is saved encrypted for your Windows user and you can delete it at Google at any time. |
+| **Any other provider** (iCloud, Yahoo, Fastmail, a company server) | **Use an app password**, then **Not Gmail?**, and give the address, password and IMAP server. | The same as above. The mailbox is opened read-only. |
+
+Outlook's one-click sign-in uses the Microsoft app Mailcode is registered as
+(`BUILT_IN_OUTLOOK_CLIENT_ID` in `receiver/src/mailcode/config.py`).
+
+**Gmail with a normal Google sign-in** (read-only, no app password) is also
+supported, but Google only allows it for a registered Google app, and Mailcode
+does not ship with one. If you have your own, give it once, and **Add Gmail**
+becomes a one-click sign-in on this computer:
 
 ```powershell
 cd receiver
-# Gmail: the OAuth client file from a Google Cloud project that has the Gmail API enabled
+# The OAuth client file from a Google Cloud project that has the Gmail API enabled
 .venv\Scripts\python -m mailcode.signin gmail --google-credentials C:\path\to\google_credentials.json
-
-# Outlook (personal accounts): the client ID of an Azure app registration
-.venv\Scripts\python -m mailcode.signin outlook --client-id 00000000-0000-0000-0000-000000000000
 ```
 
-After that first sign-in the credentials are remembered and every further
-mailbox is one click on the settings page.
+Your own Azure app can be used the same way with
+`python -m mailcode.signin outlook --client-id ID`.
 
 ## The settings page
 
@@ -103,8 +110,8 @@ site. Trusted senders are listed, and can be removed, in the settings.
 - The service listens on `127.0.0.1` only, needs the pairing token on every request, and refuses requests that come from web pages.
 - A code is **filled in** only when the email's sender is on the same domain as the page, or is a sender you trusted for that site. Otherwise it is only shown, with a warning that names the sender, so a look-alike page is not handed a real code.
 - The extension runs on every page so it can spot code fields. It only looks at the page's input fields. Its own button and card sit in a sealed part of the page that the page's scripts cannot read, so a code that is shown but not filled in stays out of the page's reach.
-- Mailbox access is read-only (`gmail.readonly`, `Mail.Read`).
-- Everything private is in `receiver/data/` (ignored by git): the pairing token and the mailbox sign-ins. Anyone who can read that folder can read your mail, so keep it on your own computer.
+- Mailbox access is read-only for the Google and Microsoft sign-ins (`gmail.readonly`, `Mail.Read`). A mailbox added with an app password is opened read-only too, but the password itself would allow more, so it is saved encrypted with Windows' own protection for your user account.
+- Everything private is in `receiver/data/` (ignored by git): the pairing token and the mailbox sign-ins. Anyone who can use your Windows account can read your mail through that folder, so keep it on your own computer.
 - To take access back: Google Account → Security → Third-party access, and Microsoft account → Privacy → Apps and services.
 
 ## Limits
@@ -116,11 +123,20 @@ site. Trusted senders are listed, and can be removed, in the settings.
 
 ## Tests
 
+The service's own tests (finding codes and links, the app-password mailbox
+against a small mail server inside the test):
+
 ```powershell
 cd receiver
 .venv\Scripts\python -m unittest discover tests
 ```
 
-To try the whole thing without a real mailbox, add an account of type
-`eml_dir` to `config.json` (`{"name": "demo", "type": "eml_dir", "path": "C:\\some\\folder"}`)
-and save `.eml` files into that folder.
+The browser tests drive the extension in a real Microsoft Edge against a demo
+service that reads the sample emails in `tests/browser/mail`. They need
+Node.js, run on a separate invisible desktop so no windows appear, and do not
+touch your own Mailcode service or mailboxes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1           # everything, about 7 minutes
+powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1 update    # the extension updating itself
+```

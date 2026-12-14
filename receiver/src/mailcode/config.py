@@ -25,11 +25,23 @@ DEFAULTS = {
     "accounts": [],
 }
 
+# The Microsoft app that Mailcode itself is registered as, so that "Add
+# Outlook" works for everyone without a setup of their own. A client ID of
+# this kind is not a secret: it is meant to be shipped inside the program,
+# and each person still signs in to their own account. Empty until the
+# project's own app is registered; a client ID in config.json wins over it.
+BUILT_IN_OUTLOOK_CLIENT_ID = ""
+
+
+def outlook_client_id(config: dict) -> str:
+    return config.get("outlook_client_id") or BUILT_IN_OUTLOOK_CLIENT_ID
+
 
 def load() -> dict:
     """Read the settings, creating them (with a new pairing token) on first use."""
     if CONFIG_FILE.exists():
-        config = {**DEFAULTS, **json.loads(CONFIG_FILE.read_text(encoding="utf-8"))}
+        # "utf-8-sig" also reads a file that Notepad or PowerShell saved with a marker at its start.
+        config = {**DEFAULTS, **json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))}
     else:
         config = dict(DEFAULTS)
     if not config.get("token"):

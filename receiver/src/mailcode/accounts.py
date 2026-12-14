@@ -57,16 +57,15 @@ def _sign_in_outlook(config: dict) -> tuple[str, str]:
 
     from mailcode.sources.outlook import AUTHORITY, SCOPES
 
-    if not config.get("outlook_client_id"):
+    client_id = settings.outlook_client_id(config)
+    if not client_id:
         raise AccountError(
             "Outlook needs the client ID of an Azure app registration first. Run once: "
             "python -m mailcode.signin outlook --client-id ID"
         )
     # Start from an empty cache so each mailbox file only ever holds one account.
     cache = msal.SerializableTokenCache()
-    app = msal.PublicClientApplication(
-        config["outlook_client_id"], authority=AUTHORITY, token_cache=cache
-    )
+    app = msal.PublicClientApplication(client_id, authority=AUTHORITY, token_cache=cache)
     result = app.acquire_token_interactive(SCOPES, prompt="select_account", timeout=SIGN_IN_SECONDS)
     if "access_token" not in result:
         reason = result.get("error_description") or result.get("error") or "it was not finished"
@@ -105,6 +104,41 @@ def add(kind: str, config: dict, name: str | None = None) -> dict:
     return entry
 
 
+def add_with_password(config: dict, address: str, password: str, host: str = "") -> dict:
+    """Add a mailbox that is signed in with an address and an (app) password.
+
+    The sign-in is tried first, so a wrong password is reported at once. The
+    password is saved encrypted for this Windows user only.
+    """
+    import json
+
+    from mailcode.protect import protect
+    from mailcode.sources import SourceError
+    from mailcode.sources.imap import connect
+
+    address = address.strip().lower()
+    password = password.replace(" ", "")  # Google shows app passwords in groups of four
+    if "@" not in address or not password:
+        raise AccountError("Give the mailbox's address and its app password.")
+    if not host:
+        domain = address.rsplit("@", 1)[1]
+        host = "imap.gmail.com" if domain in ("gmail.com", "googlemail.com") else f"imap.{domain}"
+    try:
+        connect(host, address, password).logout()
+    except SourceError as error:
+        text = str(error)
+        raise AccountError(text[:1].upper() + text[1:]) from error
+
+    existing = next((a for a in config["accounts"] if a["type"] == "imap" and a.get("address") == address), None)
+    name = existing["name"] if existing else _name_for(address, {a["name"] for a in config["accounts"]})
+    settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    settings.token_file("imap", name).write_text(json.dumps({"password": protect(password)}), encoding="utf-8")
+    entry = {"name": name, "type": "imap", "address": address, "host": host}
+    config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
+    settings.save(config)
+    return entry
+
+
 def remove(name: str, config: dict) -> None:
     """Forget a mailbox: its entry and its saved sign-in on this computer."""
     entry = next((a for a in config["accounts"] if a["name"] == name), None)
@@ -113,7 +147,7 @@ def remove(name: str, config: dict) -> None:
     file = settings.token_file(entry["type"], name)
     if entry["type"] == "gmail" and file.exists():
         _revoke_google(file)
-    if entry["type"] in ("gmail", "outlook"):
+    if entry["type"] in ("gmail", "outlook", "imap"):
         file.unlink(missing_ok=True)
     config["accounts"] = [a for a in config["accounts"] if a["name"] != name]
     settings.save(config)

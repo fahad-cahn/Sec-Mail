@@ -81,11 +81,12 @@ export const setAutostart = (on) => helper({ cmd: "autostart", on });
 
 // ---- Talking to the service --------------------------------------------------
 
-async function send(path, method, settings) {
+async function send(path, method, settings, body) {
   try {
     return await fetch(settings.address + path, {
       method,
       headers: { Authorization: `Bearer ${settings.token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
     });
   } catch {
@@ -96,19 +97,19 @@ async function send(path, method, settings) {
 // One request to the service. It repairs what it can on the way: no token yet
 // (asks the helper), service not running (starts it, unless the user stopped
 // it), token changed (asks the helper again).
-async function ask(path, method = "GET") {
+async function ask(path, method = "GET", body = undefined) {
   let settings = await getSettings();
   if (!settings.token && (await pair())) settings = await getSettings();
   if (!settings.token) throw new Error("Not set up yet. Run Install.cmd in the Mailcode folder first.");
 
-  let response = await send(path, method, settings);
+  let response = await send(path, method, settings, body);
   if (!response && !settings.paused && (await startService())) {
     settings = await getSettings();
-    response = await send(path, method, settings);
+    response = await send(path, method, settings, body);
   }
   if (response?.status === 401 && (await pair())) {
     settings = await getSettings();
-    response = await send(path, method, settings);
+    response = await send(path, method, settings, body);
   }
 
   if (!response) {
@@ -131,6 +132,10 @@ export const getStatus = () => ask("/v1/status");
 
 // Opens the browser for the sign-in. Watch getStatus().signin for how it went.
 export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ kind })}`, "POST");
+// A mailbox signed in with its address and an app password (Gmail without a
+// registered app, or any other provider). `host` is only needed for "other".
+export const addMailboxWithPassword = (address, password, host = "") =>
+  ask("/v1/mailboxes?kind=password", "POST", { address, password, host });
 export const removeMailbox = (name) => ask(`/v1/mailboxes?${new URLSearchParams({ name })}`, "DELETE");
 
 // The codes and sign-in links of the last few minutes, newest first.

@@ -29,7 +29,13 @@ def build(account: dict, config: dict):
     if kind == "outlook":
         from mailcode.sources.outlook import OutlookSource
 
-        return OutlookSource(account["name"], config["outlook_client_id"])
+        from mailcode.config import outlook_client_id
+
+        return OutlookSource(account["name"], outlook_client_id(config))
+    if kind == "imap":
+        from mailcode.sources.imap import ImapSource
+
+        return ImapSource(account["name"], account["address"], account["host"])
     if kind == "eml_dir":
         from mailcode.sources.eml_dir import EmlDirSource
 

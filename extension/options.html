@@ -50,9 +50,46 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               Add Outlook
             </button>
+            <button id="addPassword" class="link-button" type="button">Use an app password</button>
             <span class="muted" id="addNote"></span>
           </li>
         </ul>
+
+        <!-- Gmail without a registered Google app, or any other mail provider -->
+        <form id="passwordForm" class="sheet" hidden>
+          <div class="sheet-head">
+            <h2 id="passwordTitle">Add Gmail with an app password</h2>
+            <button type="button" id="passwordClose" class="icon-button" aria-label="Close">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <ol class="steps" id="gmailSteps">
+            <li>Open <a id="appPasswordLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google's app passwords page</a>. It needs 2-Step Verification to be on.</li>
+            <li>Type <strong>Mailcode</strong> as the name and click <strong>Create</strong>.</li>
+            <li>Copy the 16 letters Google shows and paste them below.</li>
+          </ol>
+          <label>
+            Email address
+            <input type="text" id="passwordAddress" autocomplete="off" spellcheck="false" placeholder="you@gmail.com" />
+          </label>
+          <label>
+            App password
+            <input type="password" id="passwordValue" autocomplete="off" spellcheck="false" placeholder="abcd efgh ijkl mnop" />
+          </label>
+          <label id="hostRow" hidden>
+            Mail server (IMAP)
+            <input type="text" id="passwordHost" autocomplete="off" spellcheck="false" placeholder="imap.example.com" />
+          </label>
+          <p class="muted">
+            An app password can do more than read mail. Mailcode only reads, keeps the password
+            encrypted on this computer, and you can delete it at Google at any time.
+          </p>
+          <div class="form-foot">
+            <button id="passwordSave" class="primary">Add mailbox</button>
+            <button type="button" id="otherProvider" class="quiet">Not Gmail?</button>
+            <span id="passwordMessage" role="alert"></span>
+          </div>
+        </form>
       </section>
 
       <!-- Behaviour on pages -->

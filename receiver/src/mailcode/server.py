@@ -27,13 +27,31 @@ from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qs, urlsplit
 
 from mailcode import config as settings
-from mailcode.accounts import AccountError, SignIns
+from mailcode.accounts import AccountError, SignIns, add_with_password
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder
 
 MAX_WAIT = 60
 log = logging.getLogger("mailcode")
 EXTENSION_ORIGINS = ("chrome-extension://", "moz-extension://")
+
+
+def _answering(handle):
+    """Whatever goes wrong inside a request, the browser gets an answer it can show."""
+
+    def wrapped(self):
+        try:
+            handle(self)
+        except ConnectionError:
+            raise  # the browser went away; nothing to answer
+        except Exception:
+            log.exception("A request failed")
+            try:
+                self._send(500, {"error": "Something went wrong in Mailcode (see mailcode.log)."})
+            except OSError:
+                pass
+
+    return wrapped
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -87,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    @_answering
     def do_POST(self):
         url = urlsplit(self.path)
         if not self._allowed():
@@ -95,8 +114,21 @@ class Handler(BaseHTTPRequestHandler):
             # Opens the browser for the sign-in; the settings page then watches /v1/status.
             kind = parse_qs(url.query).get("kind", [""])[0]
             try:
-                self.signins.start(kind)
-                self._send(202, {"started": True})
+                if kind == "password":
+                    # An address and an app password, sent in the request's body.
+                    body = self._body()
+                    entry = add_with_password(
+                        self.finder.config,
+                        str(body.get("address", "")),
+                        str(body.get("password", "")),
+                        str(body.get("host", "")),
+                    )
+                    self.finder.reload()
+                    log.info("Mailbox added: %s (app password)", entry["name"])
+                    self._send(200, {"added": entry["name"]})
+                else:
+                    self.signins.start(kind)
+                    self._send(202, {"started": True})
             except AccountError as error:
                 self._send(409, {"error": str(error)})
         elif url.path == "/v1/shutdown":
@@ -106,6 +138,15 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not_found"})
 
+    def _body(self) -> dict:
+        try:
+            size = min(int(self.headers.get("Content-Length", "0")), 10_000)
+            body = json.loads(self.rfile.read(size) or b"{}")
+            return body if isinstance(body, dict) else {}
+        except ValueError:
+            return {}
+
+    @_answering
     def do_DELETE(self):
         url = urlsplit(self.path)
         if not self._allowed():
@@ -120,6 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not_found"})
 
+    @_answering
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
@@ -136,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                     # Which kinds of mailbox can be added with a click right now.
                     "can_add": {
                         "gmail": bool(config.get("google_credentials_file")),
-                        "outlook": bool(config.get("outlook_client_id")),
+                        "outlook": bool(settings.outlook_client_id(config)),
                     },
                     "signin": self.signins.state,
                 },

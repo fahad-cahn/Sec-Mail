@@ -1,0 +1,9 @@
+From: Local Test Site <noreply@localhost>
+To: me@example.test
+Subject: Confirm your sign-in
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Hello,</p><p>Enter this code to finish signing in:</p>
+<div style="font-size:28px"><b>640 915</b></div>
+<p>It expires in 10 minutes. &copy; 2026 Local Test Site</p></body></html>
