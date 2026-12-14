@@ -1,6 +1,6 @@
 """Where emails come from. Each source reads one mailbox, read-only."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -12,6 +12,7 @@ class Message:
     subject: str
     text: str
     received: float  # seconds since 1970
+    links: list[tuple[str, str]] = field(default_factory=list)  # (label, address)
 
 
 class SourceError(Exception):

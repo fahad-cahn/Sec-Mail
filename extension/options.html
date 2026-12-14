@@ -8,31 +8,66 @@
   </head>
   <body>
     <main class="page">
-      <h1>Mailcode settings</h1>
+      <header class="brand">
+        <img src="icons/128.png" alt="" width="36" height="36" />
+        <div>
+          <h1>Mailcode</h1>
+          <p class="muted">Emailed sign-in codes, without opening your inbox.</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <h2>Connection</h2>
+        <p class="muted">
+          Mailcode gets its codes from a small service on this computer. Run
+          <code>python -m mailcode.pair</code> and paste what it prints.
+        </p>
+        <label>
+          Address
+          <input type="text" id="address" spellcheck="false" autocomplete="off" />
+        </label>
+        <label>
+          Token
+          <input type="password" id="token" spellcheck="false" autocomplete="off" />
+        </label>
+        <div>
+          <button id="save" class="primary">Save and test</button>
+        </div>
+        <div id="status" role="status"></div>
+      </section>
+
+      <section class="card">
+        <h2>On sign-in pages</h2>
+        <label class="switch">
+          <input type="checkbox" id="pageButton" />
+          <span>
+            <strong>Show the Mailcode button next to code fields</strong>
+            <span class="muted">Click it to get the code for that page.</span>
+          </span>
+        </label>
+        <label class="switch">
+          <input type="checkbox" id="autoFill" />
+          <span>
+            <strong>Fill codes in automatically</strong>
+            <span class="muted">
+              Only for a code that arrived in the last 3 minutes from a sender on the same domain
+              as the page. Anything else waits for you.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Shortcut</h2>
+        <p id="shortcut"></p>
+        <p class="muted">
+          Change it at <code>chrome://extensions/shortcuts</code> (copy that into the address bar).
+        </p>
+      </section>
+
       <p class="muted">
-        Mailcode gets its codes from a small service running on this computer. Start the service,
-        run <code>python -m mailcode.pair</code>, and paste what it prints here.
-      </p>
-
-      <label>
-        Address
-        <input type="text" id="address" spellcheck="false" autocomplete="off" />
-      </label>
-      <label>
-        Token
-        <input type="password" id="token" spellcheck="false" autocomplete="off" />
-      </label>
-
-      <div class="row" style="display: flex; gap: 8px">
-        <button id="save" class="primary">Save and test</button>
-      </div>
-
-      <div id="status" role="status"></div>
-
-      <p class="muted">
-        Shortcut: <strong>Alt+Shift+O</strong> gets the code, copies it, and fills it in when the
-        email comes from the site you are on. Change the shortcut at
-        <code>chrome://extensions/shortcuts</code>.
+        A code is only typed into a page when the email comes from that site. Otherwise it is
+        copied for you with a warning that names the sender.
       </p>
     </main>
     <script type="module" src="options.js"></script>

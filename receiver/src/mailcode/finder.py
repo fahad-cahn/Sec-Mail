@@ -1,20 +1,23 @@
 """Look through every mailbox for the code the browser is waiting for."""
 
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from mailcode import sources
-from mailcode.extract import find_code
+from mailcode.extract import find_code, find_link
 from mailcode.match import match_level
 from mailcode.sources import Message, SourceError
 
 POLL_SECONDS = 3
+log = logging.getLogger("mailcode")
 
 
 @dataclass
 class Found:
-    code: str
+    code: str | None  # the sign-in code, or
+    link: str | None  # the "click to sign in" link when the email has no code
     message: Message
     site_match: int
 
@@ -29,7 +32,7 @@ class Finder:
         self.sources = [sources.build(account, config) for account in config["accounts"]]
         self._pool = ThreadPoolExecutor(max_workers=max(4, len(self.sources)))
         # Codes already worked out, so an email is only parsed once.
-        self._codes: dict[str, str | None] = {}
+        self._codes: dict[str, tuple[str | None, str | None]] = {}
 
     def _read_all(self, since: float) -> tuple[list[Message], dict[str, str]]:
         """Recent messages from every mailbox, plus the mailboxes that failed and why."""
@@ -39,6 +42,9 @@ class Finder:
                 return source.recent(since), None
             except SourceError as error:
                 return [], str(error)
+            except Exception:  # one broken mailbox must not take the others down
+                log.exception("Reading mailbox '%s' failed", source.name)
+                return [], "could not be read (see mailcode.log)."
 
         messages, problems = [], {}
         for source, (found, problem) in zip(self.sources, self._pool.map(read, self.sources)):
@@ -54,13 +60,15 @@ class Finder:
             if key in exclude:
                 continue
             if key not in self._codes:
-                self._codes[key] = find_code(message.subject, message.text)
-            code = self._codes[key]
-            if code:
+                code = find_code(message.subject, message.text)
+                link = None if code else find_link(message.subject, message.links)
+                self._codes[key] = (code, link)
+            code, link = self._codes[key]
+            if code or link:
                 level = match_level(site, message.sender_email, message.sender_name)
-                found.append(Found(code, message, level))
-        # A sender that fits the site wins; among equals, the newest email.
-        found.sort(key=lambda f: (f.site_match, f.message.received), reverse=True)
+                found.append(Found(code, link, message, level))
+        # A sender that fits the site wins, then a code over a link, then the newest email.
+        found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
         return found[0] if found else None
 
     def find(self, site: str, wait: float, exclude: set[str]) -> tuple[Found | None, dict[str, str]]:

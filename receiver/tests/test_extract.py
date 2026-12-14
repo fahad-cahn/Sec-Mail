@@ -2,7 +2,7 @@
 
 import unittest
 
-from mailcode.extract import find_code, html_to_text
+from mailcode.extract import find_code, find_link, html_to_text, read_html, text_links
 from mailcode.match import NO_MATCH, SAME_DOMAIN, SAME_NAME, main_domain, match_level
 
 
@@ -61,6 +61,31 @@ class FindCode(unittest.TestCase):
     def test_newsletter_that_mentions_code(self):
         body = "We open-sourced our code this week.\n" + "Lots of other news. " * 40 + "\nRead by 250000 people."
         self.check(None, "Weekly news", body)
+
+
+class FindLink(unittest.TestCase):
+    def test_html_sign_in_button(self):
+        html = (
+            "<p>Click the button to sign in to Example.</p>"
+            "<a href='https://example.com/help'>Help centre</a>"
+            "<a href='https://example.com/auth/magic?t=abc123'><b>Sign in</b> to Example</a>"
+            "<a href='https://example.com/unsub'>Unsubscribe</a>"
+        )
+        _, links = read_html(html)
+        self.assertEqual(find_link("Your sign-in link", links), "https://example.com/auth/magic?t=abc123")
+
+    def test_plain_text_link(self):
+        text = "Hello,\nConfirm your email address:\nhttps://example.com/confirm/xyz.\n\nThanks"
+        self.assertEqual(find_link("Welcome", text_links(text)), "https://example.com/confirm/xyz")
+
+    def test_ignores_other_links(self):
+        html = (
+            "<a href='https://shop.test/sale'>Shop the sale</a>"
+            "<a href='https://shop.test/reset'>Reset your password</a>"
+            "<a href='http://shop.test/login'>Log in</a>"
+            "<a href='https://shop.test/x'>If this wasn't you, sign in and secure your account</a>"
+        )
+        self.assertIsNone(find_link("News", read_html(html)[1]))
 
 
 class MatchSite(unittest.TestCase):

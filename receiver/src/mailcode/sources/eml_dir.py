@@ -8,7 +8,7 @@ import email.policy
 from email.utils import parseaddr
 from pathlib import Path
 
-from mailcode.extract import html_to_text
+from mailcode.extract import read_html, text_links
 from mailcode.sources import Message, SourceError
 
 
@@ -29,7 +29,9 @@ class EmlDirSource:
             body = parsed.get_body(preferencelist=("plain", "html"))
             text = body.get_content() if body else ""
             if body and body.get_content_type() == "text/html":
-                text = html_to_text(text)
+                text, links = read_html(text)
+            else:
+                links = text_links(text)
             sender_name, sender_email = parseaddr(str(parsed.get("from", "")))
             messages.append(
                 Message(
@@ -40,6 +42,7 @@ class EmlDirSource:
                     subject=str(parsed.get("subject", "")),
                     text=text,
                     received=received,
+                    links=links,
                 )
             )
         return sorted(messages, key=lambda m: m.received, reverse=True)

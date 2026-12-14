@@ -23,32 +23,88 @@ class _TextOnly(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.links: list[tuple[str, str]] = []  # (visible text, address)
         self._skipping = 0
+        self._href: str | None = None
+        self._link_text: list[str] = []
 
     def handle_starttag(self, tag, attrs):
         if tag in _SKIPPED_TAGS:
             self._skipping += 1
         elif tag in _BLOCK_TAGS:
             self.parts.append("\n")
+        elif tag == "a":
+            self._href = dict(attrs).get("href") or ""
+            self._link_text = []
 
     def handle_endtag(self, tag):
         if tag in _SKIPPED_TAGS:
             self._skipping = max(0, self._skipping - 1)
         elif tag in _BLOCK_TAGS:
             self.parts.append("\n")
+        elif tag == "a" and self._href is not None:
+            self.links.append((" ".join("".join(self._link_text).split()), self._href.strip()))
+            self._href = None
 
     def handle_data(self, data):
         if not self._skipping:
             self.parts.append(data)
+            if self._href is not None:
+                self._link_text.append(data)
 
 
-def html_to_text(html: str) -> str:
-    """The visible text of an HTML email, one block per line."""
+def read_html(html: str) -> tuple[str, list[tuple[str, str]]]:
+    """The visible text of an HTML email (one block per line) and its links."""
     parser = _TextOnly()
     parser.feed(html)
     text = "".join(parser.parts).replace("\xa0", " ")
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
-    return "\n".join(line for line in lines if line)
+    return "\n".join(line for line in lines if line), parser.links
+
+
+def html_to_text(html: str) -> str:
+    return read_html(html)[0]
+
+
+_PLAIN_LINK = re.compile(r"https://[^\s<>\"')\]]+")
+
+
+def text_links(text: str) -> list[tuple[str, str]]:
+    """Links in a plain-text email. The line before each one stands in for its label."""
+    links = []
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        for match in _PLAIN_LINK.finditer(line):
+            label = line[: match.start()].strip() or (lines[i - 1].strip() if i else "")
+            links.append((label, match.group().rstrip(".,;")))
+    return links
+
+
+# What a "click here to sign in" link says, and what other links in the same email say.
+_SIGN_IN = re.compile(
+    r"(?i)sign[ -]?in|log[ -]?in|verify|verification|confirm|magic|activate|authenticate"
+    r"|anmelden|einloggen|bestätigen|best%C3%A4tigen"
+)
+_NOT_SIGN_IN = re.compile(
+    r"(?i)unsubscribe|preferences|privacy|terms|help|support|contact|view (?:in|this|online)"
+    r"|browser|abmelden|abbestellen|datenschutz|impressum|report|didn.?t|wasn.?t|not you"
+    r"|secure your|reset|change your password|settings|learn more|app ?store|google ?play"
+)
+
+
+def find_link(subject: str, links: list[tuple[str, str]]) -> str | None:
+    """The "click to sign in" link of this email, or None when it does not have one.
+
+    Only https links whose own label talks about signing in or confirming count.
+    """
+    for label, address in links:
+        if not address.lower().startswith("https://") or len(address) > 2000:
+            continue
+        if _NOT_SIGN_IN.search(label):
+            continue
+        if _SIGN_IN.search(label):
+            return address
+    return None
 
 
 _LINK = re.compile(r"https?://\S+|www\.\S+|\S+@\S+")

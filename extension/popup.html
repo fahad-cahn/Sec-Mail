@@ -8,27 +8,46 @@
   <body>
     <main class="popup">
       <header>
-        <h1>Mailcode</h1>
-        <a href="#" id="settings" class="muted">Settings</a>
+        <div class="brand">
+          <img src="icons/48.png" alt="" width="20" height="20" />
+          <h1>Mailcode</h1>
+        </div>
+        <button id="settings" class="quiet" title="Settings" aria-label="Settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+          </svg>
+        </button>
       </header>
 
       <section id="waiting">
         <div class="spinner" aria-hidden="true"></div>
-        <p class="muted" style="text-align: center" role="status">Looking for the emailed code…</p>
+        <p class="muted centre" role="status">Looking for the emailed code…</p>
       </section>
 
       <section id="result" hidden>
         <div class="code" id="code" aria-label="Sign-in code"></div>
-        <p class="muted" id="from" style="margin-top: 8px"></p>
+        <div class="linkbox" id="linkbox" hidden>
+          <p><strong>Sign-in link</strong></p>
+          <p class="muted">This email has a link instead of a code. It opens</p>
+          <p id="linkhost" class="host"></p>
+        </div>
+        <dl class="facts">
+          <dt>From</dt>
+          <dd id="from"></dd>
+          <dt>Received</dt>
+          <dd id="when"></dd>
+        </dl>
         <p class="muted" id="note" role="status"></p>
       </section>
 
       <p id="problem" class="warn" role="alert" hidden></p>
 
       <div class="row">
-        <button id="copy" class="primary" hidden>Copy</button>
-        <button id="fill" hidden>Fill in</button>
-        <button id="again" hidden>Get a newer one</button>
+        <button id="fill" class="primary" hidden>Fill in</button>
+        <button id="open" class="primary" hidden>Open link</button>
+        <button id="copy" hidden>Copy</button>
+        <button id="again" hidden>Next</button>
       </div>
     </main>
     <script type="module" src="popup.js"></script>

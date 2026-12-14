@@ -7,7 +7,7 @@ import msal
 import requests
 
 from mailcode import config
-from mailcode.extract import html_to_text
+from mailcode.extract import read_html, text_links
 from mailcode.sources import Message, SourceError
 
 SCOPES = ["Mail.Read"]
@@ -70,7 +70,9 @@ class OutlookSource:
                 body = raw.get("body") or {}
                 text = body.get("content", "")
                 if body.get("contentType", "").lower() == "html":
-                    text = html_to_text(text)
+                    text, links = read_html(text)
+                else:
+                    links = text_links(text)
                 received = datetime.fromisoformat(raw["receivedDateTime"].replace("Z", "+00:00"))
                 messages.append(
                     Message(
@@ -81,6 +83,7 @@ class OutlookSource:
                         subject=raw.get("subject") or "",
                         text=text,
                         received=received.timestamp(),
+                        links=links,
                     )
                 )
             return messages

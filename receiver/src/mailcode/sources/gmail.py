@@ -10,7 +10,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 
 from mailcode import config
-from mailcode.extract import html_to_text
+from mailcode.extract import read_html, text_links
 from mailcode.sources import Message, SourceError
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -22,9 +22,9 @@ def _decode(data: str) -> str:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
 
 
-def _body_text(payload: dict) -> str:
-    """All readable text of a message: the plain part, then the HTML part as text."""
-    plain, html = [], []
+def _body(payload: dict) -> tuple[str, list[tuple[str, str]]]:
+    """All readable text of a message (the plain part, then the HTML part) and its links."""
+    plain, html, links = [], [], []
 
     def walk(part: dict) -> None:
         data = part.get("body", {}).get("data")
@@ -32,12 +32,16 @@ def _body_text(payload: dict) -> str:
         if data and mime == "text/plain":
             plain.append(_decode(data))
         elif data and mime == "text/html":
-            html.append(html_to_text(_decode(data)))
+            text, found = read_html(_decode(data))
+            html.append(text)
+            links.extend(found)
         for child in part.get("parts", []):
             walk(child)
 
     walk(payload)
-    return "\n".join(plain + html)
+    if not links:
+        links = text_links("\n".join(plain))
+    return "\n".join(plain + html), links
 
 
 class GmailSource:
@@ -97,12 +101,14 @@ class GmailSource:
         raw = self._get(f"messages/{message_id}", token, format="full")
         headers = {h["name"].lower(): h["value"] for h in raw["payload"].get("headers", [])}
         sender_name, sender_email = parseaddr(headers.get("from", ""))
+        text, links = _body(raw["payload"])
         return Message(
             id=message_id,
             account=self.name,
             sender_name=sender_name,
             sender_email=sender_email.lower(),
             subject=headers.get("subject", ""),
-            text=_body_text(raw["payload"]),
+            text=text,
             received=int(raw["internalDate"]) / 1000,
+            links=links,
         )

@@ -46,6 +46,9 @@ button, .button {
   cursor: pointer;
 }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+button.quiet { background: none; border-color: transparent; padding: 5px; color: var(--muted); display: flex; }
+button.quiet:hover { color: var(--text); background: var(--soft); }
+button:not(.quiet):not(:disabled):hover { filter: brightness(1.08); }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: var(--accent); }
@@ -53,6 +56,14 @@ a { color: var(--accent); }
 /* Popup */
 .popup { width: 320px; padding: 14px; display: grid; gap: 12px; }
 .popup header { display: flex; justify-content: space-between; align-items: center; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand img { border-radius: 22%; }
+.centre { text-align: center; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 10px 0 6px; font-size: 12.5px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.linkbox { padding: 12px; background: var(--soft); border-radius: 10px; display: grid; gap: 2px; }
+.host { font: 600 13px ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
 .code {
   font: 650 30px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
   letter-spacing: 0.14em;
@@ -74,8 +85,26 @@ a { color: var(--accent); }
 [hidden] { display: none !important; }
 
 /* Settings page */
-.page { max-width: 560px; margin: 40px auto; padding: 0 20px; display: grid; gap: 18px; }
+.page { max-width: 600px; margin: 40px auto; padding: 0 20px; display: grid; gap: 16px; }
 .page h1 { font-size: 22px; }
+.page .brand { gap: 14px; margin-bottom: 4px; }
+h2 { font-size: 15px; margin: 0; font-weight: 650; }
+.card { border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; }
+.switch { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; font-weight: 400; cursor: pointer; }
+.switch > span { display: grid; gap: 2px; }
+.switch input {
+  appearance: none; width: 36px; height: 20px; margin: 1px 0 0; border-radius: 999px;
+  background: var(--line); position: relative; cursor: pointer; transition: background 0.15s;
+}
+.switch input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: translate 0.15s;
+}
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { translate: 16px 0; }
+.mailboxes { list-style: none; padding: 0; display: grid; gap: 2px; }
+.mailboxes li::before { content: "● "; }
+#status { display: grid; gap: 4px; }
 label { display: grid; gap: 5px; font-weight: 550; }
 input[type="text"], input[type="password"] {
   font: inherit;

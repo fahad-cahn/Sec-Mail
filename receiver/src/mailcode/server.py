@@ -9,18 +9,26 @@ Every request needs the pairing token. Requests from web pages are refused,
 so a site you visit cannot ask for your codes.
 
 Start it with:  python -m mailcode.server
+To have it start hidden with Windows, run scripts\\autostart.ps1 once.
+
+Problems are written to data/mailcode.log. Codes, email text and site names
+are never logged.
 """
 
 import hmac
 import json
+import logging
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qs, urlsplit
 
 from mailcode import config as settings
 from mailcode.finder import Finder
 
 MAX_WAIT = 60
+log = logging.getLogger("mailcode")
 EXTENSION_ORIGINS = ("chrome-extension://", "moz-extension://")
 
 
@@ -81,13 +89,14 @@ class Handler(BaseHTTPRequestHandler):
         exclude = set(query.get("exclude", []))
         found, problems = self.finder.find(site, wait, exclude)
         if not found:
-            self._send(200, {"code": None, "problems": problems})
+            self._send(200, {"code": None, "link": None, "problems": problems})
             return
         message = found.message
         self._send(
             200,
             {
                 "code": found.code,
+                "link": found.link,
                 "key": found.key,
                 "account": message.account,
                 "sender_name": message.sender_name,
@@ -100,25 +109,55 @@ class Handler(BaseHTTPRequestHandler):
         )
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows, address reuse would let a second copy listen on the same
+    # port instead of failing. One copy at a time.
+    allow_reuse_address = False
+    daemon_threads = True
+
+
 def make_server(config: dict) -> ThreadingHTTPServer:
     Handler.finder = Finder(config)
     Handler.token = config["token"]
     Handler.port = config["port"]
-    return ThreadingHTTPServer(("127.0.0.1", config["port"]), Handler)
+    return Server(("127.0.0.1", config["port"]), Handler)
+
+
+def _say(text: str) -> None:
+    # Started hidden (pythonw) there is no console to print to.
+    if sys.stdout:
+        print(text)
 
 
 def main() -> None:
     config = settings.load()
-    server = make_server(config)
+    handler = RotatingFileHandler(
+        settings.DATA_DIR / "mailcode.log", maxBytes=200_000, backupCount=1, encoding="utf-8"
+    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+    try:
+        server = make_server(config)
+    except OSError:
+        # The port is taken: almost always Mailcode is already running.
+        log.info("Not started: port %s is already in use.", config["port"])
+        _say(f"Mailcode seems to be running already (port {config['port']} is in use).")
+        return
     names = ", ".join(a["name"] for a in config["accounts"]) or "none yet (run mailcode.signin)"
-    print(f"Mailcode is running on http://127.0.0.1:{config['port']}")
-    print(f"Mailboxes: {names}")
-    print("To connect the extension, run:  python -m mailcode.pair")
-    print("Press Ctrl+C to stop.")
+    log.info("Started on port %s with mailboxes: %s", config["port"], names)
+    _say(f"Mailcode is running on http://127.0.0.1:{config['port']}")
+    _say(f"Mailboxes: {names}")
+    _say("To connect the extension, run:  python -m mailcode.pair")
+    _say("Press Ctrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped.")
+        _say("\nStopped.")
+    except Exception:
+        log.exception("Mailcode stopped because of an error")
+        raise
 
 
 if __name__ == "__main__":
