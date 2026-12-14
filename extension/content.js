@@ -413,6 +413,12 @@
 
     if (delivery.kind === "code") {
       const filled = fillCode(delivery.code);
+      if (filled) {
+        // The code is in the field for all to see; the tick on the button is notice enough.
+        hideCard();
+        setState("done");
+        return { filled };
+      }
       const show = (copied) => {
         const did = [filled && "filled in", copied && "copied"].filter(Boolean).join(" and ");
         card({

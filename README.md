@@ -66,7 +66,7 @@ have open. You do not need the reload button on `chrome://extensions`.
 
 ## Use
 
-- **Automatically:** while a page shows an empty code field, or says it has emailed you a code, Mailcode waits up to 3 minutes for the email. When it arrives, the code appears in a small card at the top right for 30 seconds, and is filled in when the sender is trusted for that site. If there is no field to type it into, it is copied instead.
+- **Automatically:** while a page shows an empty code field, or says it has emailed you a code, Mailcode waits up to 3 minutes for the email. When it arrives and the sender is trusted for that site, the code is filled in and the button shows a tick. When it cannot be filled in (another sender, or no field to type it into), it appears in a small card at the top right for 30 seconds instead.
 - **The button next to the code field:** click it to get the code when nothing was filled in by itself.
 - **Alt+Shift+O:** the same as the button, from the keyboard. Set or change it at `chrome://extensions/shortcuts`.
 - **Toolbar icon:** shows the code and who sent it, and copies it. **Next** moves on to the next email, and the other codes of the last 10 minutes are listed underneath. The bottom line says whether the service is running and what Mailcode sees on the page.
