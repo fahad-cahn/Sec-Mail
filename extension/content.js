@@ -162,6 +162,18 @@
     }
     target.field.focus();
     setValue(target.field, code);
+    // A row of boxes with no length limit: most pages spread a whole code
+    // over the row themselves. Where the page left it all in the first box,
+    // put one character in each.
+    const row = rowOf(target.field);
+    if (row.length === code.length) {
+      setTimeout(() => {
+        if (row[0].value.length > 1 && row.slice(1).every((box) => box.value === "")) {
+          row.forEach((box, i) => setValue(box, code[i]));
+          row.at(-1).focus();
+        }
+      }, 150);
+    }
     return true;
   }
 
@@ -313,6 +325,25 @@
   const wordingWatched = new Set(); // page addresses a wait was started for by their wording
   const skipped = []; // emails the background wait already looked at and passed over
 
+  // The boxes that sit in one line with `field` and look like it: a code
+  // split over several inputs, whatever the page calls them. Left to right;
+  // just [field] when it stands alone.
+  function rowOf(field) {
+    const own = field.getBoundingClientRect();
+    const row = allInputs().filter((el) => {
+      if (el !== field && !usable(el)) return false;
+      const rect = el.getBoundingClientRect();
+      return (
+        Math.abs(rect.top - own.top) <= 4 &&
+        Math.abs(rect.height - own.height) <= 4 &&
+        Math.abs(rect.width - own.width) <= 6
+      );
+    });
+    if (row.length < 4 || row.length > 8 || own.width > 90) return [field];
+    return row.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+  }
+
+  let anchorIsRow = false;
   function placeButton() {
     const button = ui("button");
     if (!anchor || !anchor.isConnected || !visible(anchor) || !settings.pageButton || !settings.token) {
@@ -320,10 +351,18 @@
       return;
     }
     const rect = anchor.getBoundingClientRect();
-    // Just outside the field's right edge; inside it when there is no room.
+    // Just outside the field's right edge. With no room there: under the end
+    // of a row of boxes, or inside the right end of a single field.
     let x = rect.right + 6;
-    if (x + 26 > window.innerWidth - 4) x = rect.right - 32;
-    const y = rect.top + (rect.height - 26) / 2;
+    let y = rect.top + (rect.height - 26) / 2;
+    if (x + 26 > window.innerWidth - 4) {
+      if (anchorIsRow) {
+        x = rect.right - 26;
+        y = rect.bottom + 6;
+      } else {
+        x = rect.right - 32;
+      }
+    }
     button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     button.style.display = "flex";
   }
@@ -340,7 +379,9 @@
   function look() {
     if (!alive() || !settings.token) return;
     const found = findField();
-    anchor = found ? (found.boxes ? found.boxes.at(-1) : found.field) : null;
+    const row = found ? (found.boxes ?? rowOf(found.field)) : [];
+    anchorIsRow = row.length > 1;
+    anchor = found ? row.at(-1) : null;
     if (found) mount();
     placeButton();
     if (!settings.autoFill || watching) return;
