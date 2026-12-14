@@ -57,7 +57,7 @@
 
         <a id="updateBanner" class="banner" target="_blank" rel="noreferrer" hidden>
           <strong id="updateTitle"></strong>
-          <span class="muted">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
+          <span class="muted" data-mac="Download it from GitHub and run Install.command again. Your mailboxes and settings are kept.">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
         </a>
 
         <div id="statusCard" class="status" aria-live="polite">
@@ -225,7 +225,7 @@
         <ul class="rows">
           <li id="autostartRow" hidden>
             <label class="setting" for="autostart">
-              <strong>Start with Windows</strong>
+              <strong data-mac="Start when you log in">Start with Windows</strong>
               <span class="muted">Mailcode runs hidden in the background, so codes are ready whenever you sign in somewhere.</span>
             </label>
             <input type="checkbox" id="autostart" class="toggle" />
@@ -233,7 +233,7 @@
           <li id="helperMissing" hidden>
             <div class="setting">
               <strong>Finish the setup</strong>
-              <span class="muted">Double-click <code>Install.cmd</code> in the Mailcode folder once. After that Mailcode starts, stops and connects by itself.</span>
+              <span class="muted" data-mac="Run Install.command in the Mailcode folder once (the README says how). After that Mailcode starts, stops and connects by itself.">Double-click <code>Install.cmd</code> in the Mailcode folder once. After that Mailcode starts, stops and connects by itself.</span>
             </div>
           </li>
         </ul>
@@ -244,7 +244,7 @@
             <li>
               <label class="setting" for="alwaysWatch">
                 <strong>Show codes for other programs</strong>
-                <span class="muted">
+                <span class="muted" data-mac="When a desktop program or game emails you a code, a notice shows it; copy it from the Mailcode icon in the menu bar. Mailcode then looks at your mailboxes every 10 seconds all the time, not only while a page is waiting.">
                   When a desktop program or game emails you a code, the Mailcode icon near the clock
                   shows it in a Windows notice; click the notice to copy it. Mailcode then looks at
                   your mailboxes every 10 seconds all the time, not only while a page is waiting.

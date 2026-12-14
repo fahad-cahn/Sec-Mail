@@ -6,9 +6,10 @@ It is what lets the extension work without any setup by hand:
     {"cmd": "info"}                    where the service is, its token, is it running
     {"cmd": "start"}                   start the service (hidden) if it is not running
     {"cmd": "stop"}                    stop the service
-    {"cmd": "autostart", "on": true}   start it with Windows, or not
+    {"cmd": "autostart", "on": true}   start it with the computer, or not
 
-Chrome only lets the Mailcode extension reach it (see install.ps1), and it
+Chrome only lets the Mailcode extension reach it (see install.ps1, and mac.py
+for a Mac), and it
 only ever talks to that extension, never to web pages.
 """
 
@@ -27,6 +28,17 @@ from mailcode import config as settings
 RECEIVER = Path(__file__).resolve().parents[2]
 SCRIPTS = RECEIVER.parent / "scripts"
 STARTUP_LINK = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup/Mailcode.lnk"
+
+
+MAC = sys.platform == "darwin"
+
+
+def _autostart_on() -> bool:
+    if MAC:
+        from mailcode import mac
+
+        return mac.autostart_on()
+    return STARTUP_LINK.exists()
 
 
 def _read() -> dict:
@@ -53,6 +65,12 @@ def _running(port: int) -> bool:
 def _start(port: int) -> None:
     if _running(port):
         return
+    if MAC:
+        from mailcode import mac
+
+        mac.start_service(port)
+        _wait_until_running(port)
+        return
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     detached = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     breakaway = 0x01000000  # so it outlives this helper even if Chrome groups its children
@@ -62,6 +80,10 @@ def _start(port: int) -> None:
         subprocess.Popen(command, cwd=RECEIVER, creationflags=detached | breakaway, **quiet)
     except OSError:
         subprocess.Popen(command, cwd=RECEIVER, creationflags=detached, **quiet)
+    _wait_until_running(port)
+
+
+def _wait_until_running(port: int) -> None:
     for _ in range(40):  # up to 10 seconds for it to listen
         if _running(port):
             return
@@ -85,6 +107,11 @@ def _stop(config: dict) -> None:
 
 
 def _autostart(on: bool) -> None:
+    if MAC:
+        from mailcode import mac
+
+        mac.set_autostart(on)
+        return
     arguments = ["-ShortcutOnly"] + ([] if on else ["-Remove"])
     subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPTS / "autostart.ps1"), *arguments],
@@ -112,7 +139,8 @@ def answer(message: dict) -> dict:
         "address": f"http://127.0.0.1:{config['port']}",
         "token": config["token"],
         "running": _running(config["port"]),
-        "autostart": STARTUP_LINK.exists(),
+        "autostart": _autostart_on(),
+        "system": "mac" if MAC else "windows",
     }
 
 

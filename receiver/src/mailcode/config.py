@@ -57,6 +57,9 @@ def load() -> dict:
 def save(config: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    if os.name == "posix":
+        # On a Mac, keep other users of the computer out of the settings and its secret.
+        os.chmod(CONFIG_FILE, 0o600)
 
 
 def token_file(kind: str, name: str) -> Path:

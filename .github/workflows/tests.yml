@@ -1,15 +1,17 @@
-# Runs the service's own tests on every change. They need Windows: saved
-# sign-ins are protected with Windows' data protection, and the tests use it.
+# Runs Mailcode's tests on every change.
+#  - Windows: the service's own tests (saved sign-ins use Windows' data protection).
+#  - Mac: a real install with Install.command on a real Mac, the service tests,
+#    a sign-in code filled into a page in Microsoft Edge, and a real uninstall.
 name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, mac]
   pull_request:
 
 jobs:
   service:
-    name: Service tests
+    name: Service tests (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +25,80 @@ jobs:
       - name: Check the extension's scripts for mistakes
         shell: bash
         run: for file in extension/*.js; do node --check "$file"; done
+
+  mac:
+    name: Install, use and remove (Mac)
+    runs-on: macos-latest
+    env:
+      MAILCODE_TEST_SHOTS: ${{ runner.temp }}/shots
+      MAILCODE_TEST_MAIL: ${{ runner.temp }}/mail
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Mailcode the way a person would
+        run: bash Install.command --no-browser
+
+      - name: Run the service tests
+        run: receiver/.venv/bin/python -m unittest discover -s receiver/tests -v
+
+      - name: Check what the installer set up
+        run: |
+          set -x
+          mkdir -p "$MAILCODE_TEST_SHOTS"
+          test -f "$HOME/Library/LaunchAgents/com.mailcode.menubar.plist"
+          test -f "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mailcode.host.json"
+          test -f "$HOME/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.mailcode.host.json"
+          security find-generic-password -s Mailcode -a "sign-in key" >/dev/null
+          nc -z 127.0.0.1 8377
+          sleep 5
+          launchctl print "gui/$(id -u)/com.mailcode.menubar" | head -20 || true
+          ps -axo pid=,command= | grep "mailcode\." | grep -v grep
+          ps -axo command= | grep -q "[m]ailcode.menubar"
+          screencapture -x "$MAILCODE_TEST_SHOTS/menubar.png" || true
+
+      - name: Point the service at the sample emails
+        run: |
+          mkdir -p "$MAILCODE_TEST_MAIL"
+          cp tests/browser/mail/*.eml "$MAILCODE_TEST_MAIL"
+          cd receiver
+          .venv/bin/python -c "
+          import os
+          from mailcode import config
+          settings = config.load()
+          settings['accounts'] = [{'name': 'demo', 'type': 'eml_dir', 'path': os.environ['MAILCODE_TEST_MAIL']}]
+          config.save(settings)
+          "
+          .venv/bin/python -m mailcode.mac restart
+          nc -z 127.0.0.1 8377
+
+      - name: Fill a code into a page in Microsoft Edge
+        working-directory: tests/browser
+        run: |
+          npm install --no-audit --no-fund
+          node mac-check.cjs
+
+      - name: Save the logs
+        if: always()
+        run: |
+          mkdir -p "$MAILCODE_TEST_SHOTS"
+          cp receiver/data/*.log "$MAILCODE_TEST_SHOTS" 2>/dev/null || true
+
+      - name: Remove Mailcode again
+        run: |
+          set -x
+          bash Uninstall.command --delete-data
+          sleep 2
+          test ! -e "$HOME/Library/LaunchAgents/com.mailcode.menubar.plist"
+          test ! -e "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mailcode.host.json"
+          test ! -d receiver/data
+          ! nc -z 127.0.0.1 8377
+          ! ps -axo command= | grep -q "[m]ailcode\."
+          ! security find-generic-password -s Mailcode -a "sign-in key" >/dev/null 2>&1
+
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-run
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

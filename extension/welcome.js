@@ -1,4 +1,4 @@
-import { getSettings, getStatus, helper, startService, updateIfChanged } from "./lib.js";
+import { getSettings, getStatus, helper, INSTALLER, onMac, startService, updateIfChanged } from "./lib.js";
 
 updateIfChanged();
 
@@ -24,10 +24,10 @@ async function check() {
     "stepService",
     Boolean(status),
     status
-      ? "Running in the background. It starts by itself with Windows."
+      ? onMac("Running in the background. It starts by itself with Windows.", "Running in the background. It starts by itself when you log in.")
       : installed
         ? "It is installed but not running."
-        : "Double-click Install.cmd in the Mailcode folder, then come back here.",
+        : `${onMac("Double-click", "Run")} ${INSTALLER} in the Mailcode folder, then come back here.`,
   );
   $("serviceAction").hidden = Boolean(status);
   $("serviceAction").textContent = installed ? "Start" : "Check again";

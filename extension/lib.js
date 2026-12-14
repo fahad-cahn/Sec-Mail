@@ -38,6 +38,13 @@ export async function getSettings() {
   return { ...saved, address: saved.address.replace(/\/+$/, "") };
 }
 
+// ---- Windows or Mac ---------------------------------------------------------
+// The wording differs a little: the installer's name, and what "starts with
+// the computer" is called.
+export const MAC = /mac/i.test(globalThis.navigator?.userAgentData?.platform ?? globalThis.navigator?.platform ?? "");
+export const INSTALLER = MAC ? "Install.command" : "Install.cmd";
+export const onMac = (windowsWording, macWording) => (MAC ? macWording : windowsWording);
+
 // ---- The helper on this computer -------------------------------------------
 // Install.cmd registers a small helper program that only this extension may
 // start. It tells the extension where the service is and what its token is,
@@ -100,7 +107,7 @@ async function send(path, method, settings, body) {
 async function ask(path, method = "GET", body = undefined) {
   let settings = await getSettings();
   if (!settings.token && (await pair())) settings = await getSettings();
-  if (!settings.token) throw new Error("Not set up yet. Run Install.cmd in the Mailcode folder first.");
+  if (!settings.token) throw new Error(`Not set up yet. Run ${INSTALLER} in the Mailcode folder first.`);
 
   let response = await send(path, method, settings, body);
   if (!response && !settings.paused && (await startService())) {

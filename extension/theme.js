@@ -11,6 +11,12 @@
     localStorage.setItem("mailcode-theme", theme);
     apply(theme);
   });
+  // On a Mac, wording that names Windows things is swapped for the Mac's.
+  if (/mac/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? "")) {
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const element of document.querySelectorAll("[data-mac]")) element.textContent = element.dataset.mac;
+    });
+  }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.theme) return;
     localStorage.setItem("mailcode-theme", changes.theme.newValue);

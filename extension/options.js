@@ -16,6 +16,8 @@ import {
   setSiteRule,
   siteRules,
   helper,
+  INSTALLER,
+  onMac,
   removeMailbox,
   setAutostart,
   startService,
@@ -254,7 +256,7 @@ $("power").addEventListener("click", async () => {
 $("autostart").addEventListener("change", async () => {
   const info = await setAutostart($("autostart").checked);
   if (info) $("autostart").checked = info.autostart;
-  toast(info?.autostart ? "Starts with Windows" : "Will not start with Windows");
+  toast(info?.autostart ? onMac("Starts with Windows", "Starts when you log in") : onMac("Will not start with Windows", "Will not start when you log in"));
 });
 
 // ---- Adding a mailbox ----------------------------------------------------------
@@ -451,7 +453,7 @@ $("checkAll").addEventListener("click", async () => {
   lines.push(
     info
       ? checkLine(true, "Mailcode is installed on this computer", "The extension can find and start it by itself.")
-      : checkLine(false, "The installer has not been run", "Double-click Install.cmd in the Mailcode folder. Until then Mailcode cannot start itself."),
+      : checkLine(false, "The installer has not been run", `${onMac("Double-click", "Run")} ${INSTALLER} in the Mailcode folder. Until then Mailcode cannot start itself.`),
   );
 
   let status = null;
@@ -484,8 +486,8 @@ $("checkAll").addEventListener("click", async () => {
   if (info) {
     lines.push(
       info.autostart
-        ? checkLine(true, "Mailcode starts with Windows", "It is ready after every restart.")
-        : checkLine(false, "Mailcode does not start with Windows", "Switch on Start with Windows above, or you will have to start it by hand."),
+        ? checkLine(true, onMac("Mailcode starts with Windows", "Mailcode starts when you log in"), "It is ready after every restart.")
+        : checkLine(false, onMac("Mailcode does not start with Windows", "Mailcode does not start when you log in"), `Switch on ${onMac("Start with Windows", "Start when you log in")} above, or you will have to start it by hand.`),
     );
   }
 
@@ -506,7 +508,7 @@ $("checkAll").addEventListener("click", async () => {
   const version = await newerVersion();
   lines.push(
     version
-      ? checkLine(false, `Version ${version} is available`, "Download it from GitHub and run Install.cmd again.")
+      ? checkLine(false, `Version ${version} is available`, `Download it from GitHub and run ${INSTALLER} again.`)
       : checkLine(true, `Mailcode ${chrome.runtime.getManifest().version} is the newest version known`, "Nothing to update."),
   );
 
