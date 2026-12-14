@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.8).** Built for one person's own computer.
+> **Status: early version (v0.9).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -30,8 +30,8 @@ You need Windows, Chrome or Edge, and [Python](https://www.python.org/downloads/
 2. **Load the extension** (only the first time): open `chrome://extensions`,
    switch on **Developer mode**, click **Load unpacked** and choose the
    `extension` folder.
-3. **Add a mailbox:** on the settings page that opens, click **Add Gmail** or
-   **Add Outlook** and sign in. The permission asked for is read-only.
+3. **Add a mailbox:** on the settings page that opens, click **Add mailbox**, choose
+   Gmail, Outlook or another provider, and sign in. The permission asked for is read-only.
 
 That is all. There is no token to copy: the extension asks the helper for it.
 From then on Mailcode looks after itself:
@@ -48,17 +48,17 @@ Run `Install.cmd` again if you move the Mailcode folder. To undo it:
 
 | Mailbox | What you do | What Mailcode can do with it |
 |---|---|---|
-| **Outlook** (personal accounts) | Click **Add Outlook** and sign in on Microsoft's page. | Read mail only (`Mail.Read`). |
-| **Gmail**, with an app password | Click **Add Gmail**, make an app password on Google's page (it needs 2-Step Verification), paste it. | An app password allows more than reading; Mailcode only reads. It is saved encrypted for your Windows user and you can delete it at Google at any time. |
-| **Any other provider** (iCloud, Yahoo, Fastmail, a company server) | **Use an app password**, then **Not Gmail?**, and give the address, password and IMAP server. | The same as above. The mailbox is opened read-only. |
+| **Outlook** (personal accounts) | **Add mailbox**, then **Outlook, Hotmail or Live**, and sign in on Microsoft's page. | Read mail only (`Mail.Read`). |
+| **Gmail**, with an app password | **Add mailbox**, then **Gmail**. The form explains what an app password is and links to Google's page for making one (it needs 2-Step Verification). | An app password allows more than reading; Mailcode only reads. It is saved encrypted for your Windows user and you can delete it at Google at any time. |
+| **Any other provider** (iCloud, Yahoo, Fastmail, a company server) | **Add mailbox**, then **Another email provider**, and give the address, app password and IMAP server. | The same as above. The mailbox is opened read-only. |
 
 Outlook's one-click sign-in uses the Microsoft app Mailcode is registered as
 (`BUILT_IN_OUTLOOK_CLIENT_ID` in `receiver/src/mailcode/config.py`).
 
 **Gmail with a normal Google sign-in** (read-only, no app password) is also
 supported, but Google only allows it for a registered Google app, and Mailcode
-does not ship with one. If you have your own, give it once, and **Add Gmail**
-becomes a one-click sign-in on this computer:
+does not ship with one. If you have your own, give it once, and choosing
+**Gmail** becomes a one-click sign-in on this computer:
 
 ```powershell
 cd receiver

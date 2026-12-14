@@ -6,30 +6,115 @@
     <title>Mailcode settings</title>
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <main class="page">
-      <header class="page-head">
-        <img src="icons/128.png" alt="" width="30" height="30" />
-        <h1>Mailcode</h1>
+  <body class="app">
+    <!-- Where you are -->
+    <aside class="side">
+      <div class="side-brand">
+        <img src="icons/128.png" alt="" width="32" height="32" />
+        <span>Mailcode</span>
+      </div>
+      <nav class="nav" aria-label="Settings">
+        <a href="#overview" data-tab="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>
+          Overview
+        </a>
+        <a href="#mailboxes" data-tab="mailboxes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
+          Mailboxes
+          <span id="mailboxCount" class="count" hidden></span>
+        </a>
+        <a href="#pages" data-tab="pages">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 14h.01M12 14h.01M17 14h.01M3 9h18" /></svg>
+          Sign-in pages
+        </a>
+        <a href="#trusted" data-tab="trusted">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.500 7-4.500 7-9V6z" /><path d="m9 12 2 2 4-4" /></svg>
+          Trusted senders
+        </a>
+        <a href="#advanced" data-tab="advanced">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></svg>
+          Advanced
+        </a>
+      </nav>
+      <div class="side-foot">
+        <span id="sideState" class="state">Checking…</span>
         <span class="muted" id="version"></span>
-      </header>
+      </div>
+    </aside>
 
-      <!-- Is it working? -->
-      <section id="statusCard" class="status" aria-live="polite">
-        <span class="beacon" aria-hidden="true"></span>
-        <div class="words">
-          <h2 id="connectionState">Checking…</h2>
-          <p class="muted" id="connectionSummary"></p>
+    <main class="content">
+      <!-- Overview -->
+      <section class="tab" id="tab-overview">
+        <header class="tab-head">
+          <h1>Overview</h1>
+          <p class="muted">Mailcode fills in the codes that sites email you, so you never open your inbox to sign in.</p>
+        </header>
+
+        <div id="statusCard" class="status" aria-live="polite">
+          <span class="beacon" aria-hidden="true"></span>
+          <div class="words">
+            <h2 id="connectionState">Checking…</h2>
+            <p class="muted" id="connectionSummary"></p>
+          </div>
+          <button id="power" hidden></button>
         </div>
-        <button id="power" hidden></button>
+
+        <div class="tiles">
+          <a class="tile" href="#mailboxes">
+            <span class="muted">Mailboxes</span>
+            <strong id="tileMailboxes">–</strong>
+          </a>
+          <a class="tile" href="#pages">
+            <span class="muted">Automatic filling</span>
+            <strong id="tileAuto">–</strong>
+          </a>
+          <a class="tile" href="#pages">
+            <span class="muted">Shortcut</span>
+            <strong id="tileShortcut">–</strong>
+          </a>
+        </div>
+
+        <div class="group">
+          <h2 class="group-title">How your codes stay safe</h2>
+          <ul class="rows facts">
+            <li>
+              <span class="tick" aria-hidden="true"></span>
+              <div class="setting">
+                <strong>Everything stays on this computer</strong>
+                <span class="muted">Your mail is read by the local service only. Nothing is sent to any other server.</span>
+              </div>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true"></span>
+              <div class="setting">
+                <strong>A code is only typed into the site that sent it</strong>
+                <span class="muted">From any other sender it is shown with a warning, and the page itself cannot read it.</span>
+              </div>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true"></span>
+              <div class="setting">
+                <strong>Links are never opened by themselves</strong>
+                <span class="muted">A verify or sign-in link opens only when you click it, and you see where it goes first.</span>
+              </div>
+            </li>
+          </ul>
+        </div>
       </section>
 
       <!-- Mailboxes -->
-      <section class="group" aria-labelledby="mailboxesTitle">
-        <div class="group-head">
-          <h2 id="mailboxesTitle">Mailboxes</h2>
-          <span class="muted">Read-only access. Mailcode can never send or change mail.</span>
-        </div>
+      <section class="tab" id="tab-mailboxes" hidden>
+        <header class="tab-head with-action">
+          <div>
+            <h1>Mailboxes</h1>
+            <p class="muted">The inboxes your sign-in codes arrive in. Mailcode only reads; it can never send or change mail.</p>
+          </div>
+          <button id="addMailbox" class="primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Add mailbox
+          </button>
+        </header>
+
         <ul class="rows" id="signingIn" hidden>
           <li class="busy">
             <span class="spinner" aria-hidden="true"></span>
@@ -40,61 +125,15 @@
           </li>
         </ul>
         <ul id="mailboxes" class="rows"></ul>
-        <ul class="rows">
-          <li class="adders">
-            <button id="addGmail">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add Gmail
-            </button>
-            <button id="addOutlook">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add Outlook
-            </button>
-            <button id="addPassword" class="link-button" type="button">Use an app password</button>
-            <span class="muted" id="addNote"></span>
-          </li>
-        </ul>
-
-        <!-- Gmail without a registered Google app, or any other mail provider -->
-        <form id="passwordForm" class="sheet" hidden>
-          <div class="sheet-head">
-            <h2 id="passwordTitle">Add Gmail with an app password</h2>
-            <button type="button" id="passwordClose" class="icon-button" aria-label="Close">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </div>
-          <ol class="steps" id="gmailSteps">
-            <li>Open <a id="appPasswordLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google's app passwords page</a>. It needs 2-Step Verification to be on.</li>
-            <li>Type <strong>Mailcode</strong> as the name and click <strong>Create</strong>.</li>
-            <li>Copy the 16 letters Google shows and paste them below.</li>
-          </ol>
-          <label>
-            Email address
-            <input type="text" id="passwordAddress" autocomplete="off" spellcheck="false" placeholder="you@gmail.com" />
-          </label>
-          <label>
-            App password
-            <input type="password" id="passwordValue" autocomplete="off" spellcheck="false" placeholder="abcd efgh ijkl mnop" />
-          </label>
-          <label id="hostRow" hidden>
-            Mail server (IMAP)
-            <input type="text" id="passwordHost" autocomplete="off" spellcheck="false" placeholder="imap.example.com" />
-          </label>
-          <p class="muted">
-            An app password can do more than read mail. Mailcode only reads, keeps the password
-            encrypted on this computer, and you can delete it at Google at any time.
-          </p>
-          <div class="form-foot">
-            <button id="passwordSave" class="primary">Add mailbox</button>
-            <button type="button" id="otherProvider" class="quiet">Not Gmail?</button>
-            <span id="passwordMessage" role="alert"></span>
-          </div>
-        </form>
+        <p id="addNote" class="warn" role="alert"></p>
       </section>
 
       <!-- Behaviour on pages -->
-      <section class="group" aria-labelledby="pagesTitle">
-        <div class="group-head"><h2 id="pagesTitle">On sign-in pages</h2></div>
+      <section class="tab" id="tab-pages" hidden>
+        <header class="tab-head">
+          <h1>Sign-in pages</h1>
+          <p class="muted">What Mailcode does when a page asks for a code.</p>
+        </header>
         <ul class="rows">
           <li>
             <label class="setting" for="autoFill">
@@ -125,18 +164,24 @@
       </section>
 
       <!-- Trusted senders -->
-      <section class="group" aria-labelledby="trustedTitle">
-        <div class="group-head">
-          <h2 id="trustedTitle">Trusted senders</h2>
-          <span class="muted">Sites that send their codes from another domain.</span>
-        </div>
+      <section class="tab" id="tab-trusted" hidden>
+        <header class="tab-head">
+          <h1>Trusted senders</h1>
+          <p class="muted">
+            Some sites send their codes from another domain. Senders you allow here are filled in on
+            that site like the site's own.
+          </p>
+        </header>
         <ul id="trusted" class="rows"></ul>
       </section>
 
       <!-- The service on this computer -->
-      <section class="group" aria-labelledby="serviceTitle">
-        <div class="group-head"><h2 id="serviceTitle">On this computer</h2></div>
-        <ul class="rows" id="serviceRows">
+      <section class="tab" id="tab-advanced" hidden>
+        <header class="tab-head">
+          <h1>Advanced</h1>
+          <p class="muted">How Mailcode runs on this computer.</p>
+        </header>
+        <ul class="rows">
           <li id="autostartRow" hidden>
             <label class="setting" for="autostart">
               <strong>Start with Windows</strong>
@@ -151,9 +196,10 @@
             </div>
           </li>
         </ul>
-        <details class="advanced" id="advanced">
-          <summary>Connect by hand</summary>
-          <div class="form" id="connectionForm">
+
+        <div class="group">
+          <h2 class="group-title">Connect by hand</h2>
+          <div class="sheet" id="connectionForm">
             <p class="muted">
               Only needed without the installer. Run <code>python -m mailcode.pair</code> in the
               <code>receiver</code> folder and paste what it prints.
@@ -170,45 +216,96 @@
               </span>
             </label>
             <div class="form-foot">
-              <button id="save" class="primary">Save and test</button>
+              <button id="save">Save and test</button>
               <span id="formMessage" role="alert"></span>
             </div>
           </div>
-        </details>
+        </div>
+        <p class="muted">Mailcode keeps itself up to date from its folder.</p>
       </section>
-
-      <!-- How it keeps codes safe -->
-      <section class="group" aria-labelledby="safetyTitle">
-        <div class="group-head"><h2 id="safetyTitle">How your codes stay safe</h2></div>
-        <ul class="rows facts">
-          <li>
-            <span class="tick" aria-hidden="true"></span>
-            <div class="setting">
-              <strong>Everything stays on this computer</strong>
-              <span class="muted">Your mail is read by the local service only. Nothing is sent to any other server.</span>
-            </div>
-          </li>
-          <li>
-            <span class="tick" aria-hidden="true"></span>
-            <div class="setting">
-              <strong>A code is only typed into the site that sent it</strong>
-              <span class="muted">From any other sender it is shown with a warning, and the page itself cannot read it.</span>
-            </div>
-          </li>
-          <li>
-            <span class="tick" aria-hidden="true"></span>
-            <div class="setting">
-              <strong>Links are never opened by themselves</strong>
-              <span class="muted">A verify or sign-in link opens only when you click it, and you see where it goes first.</span>
-            </div>
-          </li>
-        </ul>
-      </section>
-
-      <footer class="page-foot muted">
-        <span>Mailcode keeps itself up to date from its folder.</span>
-      </footer>
     </main>
+
+    <!-- Adding a mailbox: first choose the kind, then (for an app password) fill in the form -->
+    <dialog id="addDialog" aria-labelledby="addTitle">
+      <div class="dialog-head">
+        <button type="button" id="passwordBack" class="icon-button" aria-label="Back" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+        </button>
+        <h2 id="addTitle">Add a mailbox</h2>
+        <button type="button" id="addClose" class="icon-button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+
+      <div id="chooser" class="choices">
+        <p class="muted">Where do your sign-in codes arrive?</p>
+        <button type="button" class="choice" id="chooseGmail">
+          <span class="mark gmail" aria-hidden="true">G</span>
+          <span class="setting">
+            <strong>Gmail</strong>
+            <span class="muted" id="gmailHow"></span>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="choice" id="chooseOutlook">
+          <span class="mark outlook" aria-hidden="true">O</span>
+          <span class="setting">
+            <strong>Outlook, Hotmail or Live</strong>
+            <span class="muted">Sign in on Microsoft's page. Read-only access.</span>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="choice" id="chooseOther">
+          <span class="mark other" aria-hidden="true">@</span>
+          <span class="setting">
+            <strong>Another email provider</strong>
+            <span class="muted">iCloud, Yahoo, work or school mail. Uses an app password.</span>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="gmailPasswordLink" class="link-button" hidden>Connect Gmail with an app password instead</button>
+      </div>
+
+      <form id="passwordForm" class="dialog-form" hidden>
+        <div class="explain">
+          <strong>What is an app password?</strong>
+          <span class="muted">
+            A separate password you create in your mail account just for Mailcode. Your real
+            password is never given to Mailcode, and deleting the app password cuts its access at
+            once.
+          </span>
+        </div>
+        <ol class="steps" id="gmailSteps">
+          <li>Open <a id="appPasswordLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google's app passwords page</a>. It needs 2-Step Verification to be on.</li>
+          <li>Type <strong>Mailcode</strong> as the name and click <strong>Create</strong>.</li>
+          <li>Copy the 16 letters Google shows and paste them below.</li>
+        </ol>
+        <p class="muted" id="otherSteps" hidden>
+          Create an app password in your mail provider's security settings, then enter it here with
+          the provider's IMAP server (for example <code>imap.mail.me.com</code> for iCloud).
+        </p>
+        <label>
+          Email address
+          <input type="text" id="passwordAddress" autocomplete="off" spellcheck="false" placeholder="you@gmail.com" />
+        </label>
+        <label>
+          App password
+          <input type="password" id="passwordValue" autocomplete="off" spellcheck="false" placeholder="abcd efgh ijkl mnop" />
+        </label>
+        <label id="hostRow" hidden>
+          Mail server (IMAP)
+          <input type="text" id="passwordHost" autocomplete="off" spellcheck="false" placeholder="imap.example.com" />
+        </label>
+        <p class="muted">
+          An app password can do more than read mail. Mailcode only reads, and keeps it encrypted on
+          this computer.
+        </p>
+        <div class="form-foot">
+          <button id="passwordSave" class="primary">Add mailbox</button>
+          <span id="passwordMessage" role="alert"></span>
+        </div>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script type="module" src="options.js"></script>

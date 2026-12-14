@@ -194,12 +194,12 @@
       #button {
         position: fixed; top: 0; left: 0; width: 26px; height: 26px; padding: 0;
         display: none; align-items: center; justify-content: center;
-        border: 0; border-radius: 7px; background: #1f3a8a; color: #fff;
+        border: 0; border-radius: 7px; background: #d7263d; color: #fff;
         box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: background .15s;
       }
-      #button:hover { background: #2a4db3; }
+      #button:hover { background: #b81f33; }
       #button:active { scale: .94; }
-      #button:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
+      #button:focus-visible { outline: 2px solid #ff9aa5; outline-offset: 2px; }
       #button[data-state="watching"] svg { animation: pulse 1.4s ease-in-out infinite; }
       #button[data-state="busy"] svg, #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
       #button[data-state="busy"]::after {
@@ -216,7 +216,7 @@
       #card {
         position: fixed; top: 10px; right: 10px; width: 272px; max-width: calc(100vw - 20px);
         display: none; padding: 11px 13px 0; border-radius: 14px; overflow: hidden;
-        background: radial-gradient(130% 90% at 50% -10%, rgba(138,162,255,.16), transparent 62%), #15181e;
+        background: radial-gradient(130% 90% at 50% -10%, rgba(255,92,108,.14), transparent 62%), #15181e;
         color: #f0f2f5; border: 1px solid #2a2f3a;
         box-shadow: 0 12px 36px rgba(0,0,0,.4); font-size: 13px; line-height: 1.45;
         animation: card-in .3s cubic-bezier(.3,1.4,.5,1);
@@ -224,7 +224,7 @@
       @keyframes card-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
       @media (prefers-reduced-motion: reduce) { #card { animation: none; } }
       #head { display: flex; align-items: center; gap: 7px; color: #b6bcc8; font-size: 12px; font-weight: 600; }
-      #dot { width: 8px; height: 8px; border-radius: 50%; background: #5b7cf0; flex: none; }
+      #dot { width: 8px; height: 8px; border-radius: 50%; background: #e0384a; flex: none; }
       #card[data-tone="good"] #dot { background: #22c55e; }
       #card[data-tone="warn"] #dot { background: #f59e0b; }
       #close {
@@ -244,10 +244,10 @@
         color: #f2f4f8; font-weight: 600; font-size: 12.5px;
       }
       #actions button:hover { background: #2a2f39; }
-      #actions #primary { background: #5b7cf0; border-color: transparent; color: #fff; }
-      #actions #primary:hover { background: #6f8cf3; }
-      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
-      #timer { height: 3px; margin: 10px -12px 0; background: #5b7cf0; transform-origin: left; }
+      #actions #primary { background: #e0384a; border-color: transparent; color: #fff; }
+      #actions #primary:hover { background: #ec5261; }
+      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #ff9aa5; outline-offset: 2px; }
+      #timer { height: 3px; margin: 10px -12px 0; background: #e0384a; transform-origin: left; }
       #card[data-tone="good"] #timer { background: #22c55e; }
       #card[data-tone="warn"] #timer { background: #f59e0b; }
       @keyframes drain { to { transform: scaleX(0); } }

@@ -36,6 +36,21 @@ function toast(text) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 2000);
 }
 
+// ---- The sections, one at a time ---------------------------------------------
+
+const TABS = ["overview", "mailboxes", "pages", "trusted", "advanced"];
+function showTab(name) {
+  const tab = TABS.includes(name) ? name : "overview";
+  for (const each of TABS) $(`tab-${each}`).hidden = each !== tab;
+  for (const link of document.querySelectorAll(".nav a")) {
+    const current = link.dataset.tab === tab;
+    link.classList.toggle("current", current);
+    if (current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
 // A row that stands in for an empty list.
 function emptyRow(title, text) {
   const row = element("li", "empty");
@@ -46,7 +61,7 @@ function emptyRow(title, text) {
 }
 
 // A button that asks once more before it does something that cannot be undone:
-// the first click turns it into "Sure?", the second one does it.
+// the first click turns it into "Remove?", the second one does it.
 function confirmButton(label, action) {
   const button = element("button", "quiet", label);
   let armed;
@@ -67,15 +82,32 @@ function confirmButton(label, action) {
   return button;
 }
 
-const KINDS = { gmail: "Gmail", outlook: "Outlook", imap: "App password", eml_dir: "Folder of saved emails" };
-let canAdd = { gmail: false, outlook: false };
+function avatarFor(text) {
+  const badge = element("span", "avatar", text[0].toUpperCase());
+  let hash = 0;
+  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) % 360;
+  badge.style.background = `hsl(${hash} 48% 40%)`;
+  return badge;
+}
+
+// ---- Status and mailboxes ------------------------------------------------------
+
+const KINDS = {
+  gmail: "Gmail · read-only sign-in",
+  outlook: "Outlook · read-only sign-in",
+  imap: "Signed in with an app password",
+  eml_dir: "Folder of saved emails",
+};
 let hasHelper = false;
 let running = false;
+let canAdd = { gmail: false, outlook: false };
 
 function showState(kind, title, summary) {
   $("statusCard").className = `status ${kind}`;
   $("connectionState").textContent = title;
   $("connectionSummary").textContent = summary;
+  $("sideState").textContent = kind === "running" ? "Running" : kind === "checking" ? "Checking…" : "Not running";
+  $("sideState").className = `state ${kind === "running" ? "good" : kind === "checking" ? "" : "caution"}`;
   // Start and Stop need the helper; without it only the status is shown.
   $("power").hidden = !hasHelper || kind === "checking";
   $("power").textContent = running ? "Stop" : "Start";
@@ -84,18 +116,19 @@ function showState(kind, title, summary) {
 
 function showMailboxes(status) {
   const names = Object.entries(status.accounts);
+  $("mailboxCount").hidden = !names.length;
+  $("mailboxCount").textContent = names.length;
+  $("tileMailboxes").textContent = names.length ? `${names.length} connected` : "None yet";
   if (!names.length) {
-    $("mailboxes").replaceChildren(emptyRow("No mailbox yet", "Add the mailbox your sign-in codes arrive in."));
+    $("mailboxes").replaceChildren(
+      emptyRow("No mailbox yet", 'Click "Add mailbox" and choose where your sign-in codes arrive.'),
+    );
     return;
   }
   $("mailboxes").replaceChildren(
     ...names.map(([name, state]) => {
       const row = element("li");
       const address = status.addresses?.[name] || name;
-      const badge = element("span", "avatar", address[0].toUpperCase());
-      let hash = 0;
-      for (const char of address) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-      badge.style.background = `hsl(${hash} 52% 42%)`;
       const words = element("div", "setting");
       const kind = KINDS[status.kinds?.[name]] ?? "Mailbox";
       words.append(element("strong", "", address), element("span", "muted", state === "ok" ? kind : `${kind} · ${state}`));
@@ -110,7 +143,7 @@ function showMailboxes(status) {
         check();
       });
       remove.setAttribute("aria-label", `Remove ${address}`);
-      row.append(badge, words, pill, remove);
+      row.append(avatarFor(address), words, pill, remove);
       return row;
     }),
   );
@@ -125,7 +158,7 @@ async function check() {
   if (info) $("autostart").checked = info.autostart;
 
   // Not while someone is typing in the form.
-  if (!$("advanced").open) {
+  if (!$("connectionForm").contains(document.activeElement)) {
     const settings = await getSettings();
     $("address").value = settings.address;
     $("token").value = settings.token;
@@ -133,17 +166,16 @@ async function check() {
   try {
     const status = await getStatus();
     running = true;
+    canAdd = status.can_add ?? canAdd;
     const count = Object.keys(status.accounts).length;
     const working = Object.values(status.accounts).filter((state) => state === "ok").length;
     const mailboxes = !count
-      ? "Add a mailbox to begin"
+      ? "Add a mailbox to begin."
       : working === count
-        ? `Watching ${count} ${count === 1 ? "mailbox" : "mailboxes"}`
-        : `${working} of ${count} mailboxes connected`;
+        ? `Watching ${count} ${count === 1 ? "mailbox" : "mailboxes"} for sign-in codes.`
+        : `${working} of ${count} mailboxes connected.`;
     showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
     showMailboxes(status);
-    canAdd = status.can_add ?? canAdd;
-    $("addNote").textContent = "";
     $("signingIn").hidden = !status.signin?.running;
     $("formMessage").textContent = "";
     return status;
@@ -155,6 +187,8 @@ async function check() {
       stopped ? "Mailcode is stopped" : hasHelper ? "Mailcode is not running" : "Not connected",
       stopped ? "No codes are fetched until you start it again." : error.message,
     );
+    $("mailboxCount").hidden = true;
+    $("tileMailboxes").textContent = "–";
     $("mailboxes").replaceChildren(emptyRow("Not available", "Mailboxes show here once Mailcode is running."));
     $("formMessage").textContent = error.message;
     $("formMessage").className = "warn";
@@ -178,10 +212,53 @@ $("autostart").addEventListener("change", async () => {
   toast(info?.autostart ? "Starts with Windows" : "Will not start with Windows");
 });
 
-// Opens the sign-in in the browser, then waits for it to finish.
-async function add(kind) {
-  for (const id of ["addGmail", "addOutlook"]) $(id).disabled = true;
+// ---- Adding a mailbox ----------------------------------------------------------
+
+function showChooser() {
+  $("chooser").hidden = false;
+  $("passwordForm").hidden = true;
+  $("passwordBack").hidden = true;
+  $("addTitle").textContent = "Add a mailbox";
+  // Gmail signs in with one click when a Google app is set up on this computer;
+  // otherwise it goes the app-password way, which needs none.
+  $("gmailHow").textContent = canAdd.gmail
+    ? "Sign in on Google's page. Read-only access."
+    : "Connect with an app password. Takes about a minute.";
+  $("gmailPasswordLink").hidden = !canAdd.gmail;
+}
+
+function showPasswordForm(other) {
+  $("chooser").hidden = true;
+  $("passwordForm").hidden = false;
+  $("passwordBack").hidden = false;
+  $("addTitle").textContent = other ? "Another email provider" : "Gmail with an app password";
+  $("gmailSteps").hidden = other;
+  $("otherSteps").hidden = !other;
+  $("hostRow").hidden = !other;
+  $("passwordAddress").placeholder = other ? "you@example.com" : "you@gmail.com";
+  $("passwordMessage").textContent = "";
+  $("passwordAddress").focus();
+}
+
+$("addMailbox").addEventListener("click", () => {
+  showChooser();
   $("addNote").textContent = "";
+  $("addDialog").showModal();
+});
+$("addClose").addEventListener("click", () => $("addDialog").close());
+$("passwordBack").addEventListener("click", showChooser);
+$("chooseGmail").addEventListener("click", () => (canAdd.gmail ? signIn("gmail") : showPasswordForm(false)));
+$("gmailPasswordLink").addEventListener("click", () => showPasswordForm(false));
+$("chooseOutlook").addEventListener("click", () => signIn("outlook"));
+$("chooseOther").addEventListener("click", () => showPasswordForm(true));
+// A click on the dimmed area around the dialog closes it.
+$("addDialog").addEventListener("click", (event) => event.target === $("addDialog") && $("addDialog").close());
+
+// Opens the sign-in in the browser, then waits for it to finish.
+async function signIn(kind) {
+  $("addDialog").close();
+  $("addMailbox").disabled = true;
+  let note = "";
   try {
     await addMailbox(kind);
     $("signingIn").hidden = false;
@@ -190,48 +267,29 @@ async function add(kind) {
       await sleep(1200);
       status = await getStatus();
     } while (status.signin?.running);
-    $("signingIn").hidden = true;
-    if (status.signin?.error) $("addNote").textContent = status.signin.error;
+    if (status.signin?.error) note = status.signin.error;
     else toast(`Added ${status.addresses?.[status.signin?.added] || status.signin?.added || "the mailbox"}`);
   } catch (error) {
-    $("addNote").textContent = error.message;
+    note = error.message;
   }
-  for (const id of ["addGmail", "addOutlook"]) $(id).disabled = false;
+  $("addMailbox").disabled = false;
   $("signingIn").hidden = true;
-  const note = $("addNote").textContent;
   await check();
   $("addNote").textContent = note;
-  $("addNote").className = note ? "warn" : "muted";
 }
-// Gmail signs in with one click when a Google app is set up on this computer;
-// otherwise it goes the app-password way, which needs none.
-$("addGmail").addEventListener("click", () => (canAdd.gmail ? add("gmail") : openPasswordForm(false)));
-$("addOutlook").addEventListener("click", () => add("outlook"));
 
-function openPasswordForm(other) {
-  $("passwordForm").hidden = false;
-  $("gmailSteps").hidden = other;
-  $("hostRow").hidden = !other;
-  $("otherProvider").textContent = other ? "It is Gmail" : "Not Gmail?";
-  $("passwordTitle").textContent = other ? "Add a mailbox with its password" : "Add Gmail with an app password";
-  $("passwordAddress").placeholder = other ? "you@example.com" : "you@gmail.com";
-  $("passwordMessage").textContent = "";
-  $("passwordAddress").focus();
-}
-$("addPassword").addEventListener("click", () => openPasswordForm(false));
-$("otherProvider").addEventListener("click", () => openPasswordForm($("hostRow").hidden));
-$("passwordClose").addEventListener("click", () => ($("passwordForm").hidden = true));
 $("passwordForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("passwordSave").disabled = true;
   $("passwordMessage").textContent = "Signing in…";
   $("passwordMessage").className = "muted";
   try {
+    const address = $("passwordAddress").value.trim();
     const host = $("hostRow").hidden ? "" : $("passwordHost").value.trim();
-    await addMailboxWithPassword($("passwordAddress").value.trim(), $("passwordValue").value, host);
-    toast(`Added ${$("passwordAddress").value.trim()}`);
+    await addMailboxWithPassword(address, $("passwordValue").value, host);
     $("passwordForm").reset();
-    $("passwordForm").hidden = true;
+    $("addDialog").close();
+    toast(`Added ${address}`);
     await check();
   } catch (error) {
     $("passwordMessage").textContent = error.message;
@@ -240,16 +298,16 @@ $("passwordForm").addEventListener("submit", async (event) => {
   $("passwordSave").disabled = false;
 });
 
+// ---- Connecting by hand ----------------------------------------------------------
+
 $("save").addEventListener("click", async () => {
   await chrome.storage.local.set({
     address: $("address").value.trim() || DEFAULT_ADDRESS,
     token: $("token").value.trim(),
     paused: false,
   });
-  if (await check()) {
-    $("advanced").open = false;
-    toast("Connected");
-  }
+  $("save").blur();
+  if (await check()) toast("Connected");
 });
 $("reveal").addEventListener("click", () => {
   const hidden = $("token").type === "password";
@@ -258,10 +316,13 @@ $("reveal").addEventListener("click", () => {
   $("reveal").setAttribute("aria-pressed", String(hidden));
 });
 
+// ---- Sign-in pages ---------------------------------------------------------------
+
 // The switches save as soon as they are flipped.
 for (const name of ["pageButton", "autoFill"]) {
   $(name).addEventListener("change", async () => {
     await chrome.storage.local.set({ [name]: $(name).checked });
+    $("tileAuto").textContent = $("autoFill").checked ? "On" : "Off";
     toast("Saved");
   });
 }
@@ -287,7 +348,7 @@ async function showTrusted() {
         await untrustSender(site, sender);
         toast("Removed");
       });
-      row.append(words, remove);
+      row.append(avatarFor(sender), words, remove);
       return row;
     }),
   );
@@ -297,6 +358,7 @@ chrome.storage.onChanged.addListener((changes) => changes.trustedSenders && show
 async function showShortcut() {
   const commands = await chrome.commands.getAll();
   const keys = commands.find((command) => command.name === "grab-code")?.shortcut;
+  $("tileShortcut").textContent = keys || "Not set";
   if (keys) {
     $("shortcut").replaceChildren(...keys.split("+").map((key) => element("kbd", "", key)));
   } else {
@@ -308,13 +370,17 @@ $("changeShortcut").addEventListener("click", () => chrome.tabs.create({ url: "c
 // Coming back to this tab, show what changed meanwhile.
 window.addEventListener("focus", () => {
   showShortcut();
-  check();
+  if (!$("addDialog").open) check();
 });
+
+// ---- Start -------------------------------------------------------------------------
 
 const settings = await getSettings();
 $("pageButton").checked = settings.pageButton;
 $("autoFill").checked = settings.autoFill;
+$("tileAuto").textContent = settings.autoFill ? "On" : "Off";
 $("version").textContent = `Version ${chrome.runtime.getManifest().version}`;
+showTab(location.hash.slice(1));
 showState("checking", "Checking…", "");
 showTrusted();
 showShortcut();

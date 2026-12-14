@@ -1,4 +1,4 @@
-"""Draw the extension's icons (a blue tile with three code dots) without any extra library.
+"""Draw the extension's icons (a red tile with three white code dots) without any extra library.
 
 Run:  python scripts/make_icons.py
 """
@@ -8,7 +8,7 @@ import zlib
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "extension" / "icons"
-BLUE = (31, 58, 138)
+TILE = (215, 38, 61)  # the brand red
 WHITE = (255, 255, 255)
 
 
@@ -42,7 +42,7 @@ def icon(size: int) -> bytes:
         for x in range(size):
             alpha = coverage(tile, x, y)
             white = coverage(dots, x, y)
-            rgb = [round(b + (w - b) * white) for b, w in zip(BLUE, WHITE)]
+            rgb = [round(b + (w - b) * white) for b, w in zip(TILE, WHITE)]
             rows += bytes(rgb + [round(alpha * 255)])
 
     def chunk(kind: bytes, data: bytes) -> bytes:

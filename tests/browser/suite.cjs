@@ -118,28 +118,26 @@ const only = (...names) => {
 
     // --- Settings page
     const options = await open(`chrome-extension://${id}/options.html`);
-    await options.setViewportSize({ width: 900, height: 900 });
+    await options.setViewportSize({ width: 1100, height: 860 });
+    const tab = async (name) => {
+      await options.evaluate((n) => (location.hash = n), name);
+      await sleep(350);
+    };
+    for (let i = 0; i < 40 && (await options.textContent("#connectionState")) === "Checking…"; i++) await sleep(250);
+    check("settings: overview says running", (await options.innerText("#connectionState")) === "Mailcode is running", (await options.innerText("#statusCard")).split("\n").join(" | "));
+    check("settings: overview tiles are filled in", (await options.innerText("#tileMailboxes")) === "1 connected" && (await options.innerText("#tileShortcut")).includes("Alt"), (await options.innerText(".tiles")).split("\n").join(" | "));
+    check("settings: no start/stop button without the helper", !(await options.isVisible("#power")));
+    await sleep(500);
+    await options.screenshot({ path: path.join(SHOTS, "options-overview.png") });
+
+    await tab("mailboxes");
     await options.waitForSelector("#mailboxes .pill");
     const listed = (await options.innerText("#mailboxes")).split("\n").join(" | ");
     check("settings: mailbox listed as connected", listed.includes("demo") && listed.includes("Connected") && listed.includes("Folder of saved emails"), listed);
-    check("settings: status says running", (await options.innerText("#connectionState")) === "Mailcode is running", await options.innerText("#statusCard"));
-    check("settings: connect-by-hand is tucked away", !(await options.isVisible("#connectionForm")));
-    check("settings: no start/stop button without the helper", !(await options.isVisible("#power")) && (await options.isVisible("#helperMissing")));
-    check("settings: shortcut shown", (await options.locator("#shortcut kbd").count()) >= 2, (await options.innerText("#shortcut")).split("\n").join("+"));
-    await sleep(600);
-    await options.screenshot({ path: path.join(SHOTS, "options.png"), fullPage: true });
+    check("settings: only the chosen section shows", !(await options.isVisible("#statusCard")) && (await options.isVisible("#addMailbox")));
+    await options.screenshot({ path: path.join(SHOTS, "options.png") });
 
-    await options.click("#advanced summary");
-    await options.fill("#token", "wrong");
-    await options.click("#save");
-    for (let i = 0; i < 20 && !(await options.innerText("#formMessage")); i++) await sleep(300);
-    check("settings: a wrong token is explained", (await options.innerText("#formMessage")).includes("token is wrong"), await options.innerText("#formMessage"));
-    await options.fill("#token", "demo-token");
-    await options.click("#save");
-    for (let i = 0; i < 20 && (await options.innerText("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
-    check("settings: the right token connects and closes the form", (await options.innerText("#connectionState")) === "Mailcode is running" && !(await options.isVisible("#connectionForm")));
-
-    // --- Adding a mailbox with an app password, against a tiny mail server inside this test
+    // --- Adding a mailbox: the chooser, then an app password against a tiny mail server inside this test
     const imap = net.createServer((socket) => {
       socket.write("* OK ready\r\n");
       socket.on("data", (data) => {
@@ -158,11 +156,20 @@ const only = (...names) => {
       socket.on("error", () => {});
     });
     await new Promise((done) => imap.listen(0, "127.0.0.1", done));
-    await options.click("#addGmail");
-    check("settings: without a Google app, Add Gmail offers the app-password steps", (await options.isVisible("#passwordForm")) && (await options.isVisible("#gmailSteps")) && !(await options.isVisible("#hostRow")));
+    await options.click("#addMailbox");
     await sleep(400);
-    await options.screenshot({ path: path.join(SHOTS, "options-password.png"), fullPage: true });
-    await options.click("#otherProvider");
+    const choices = (await options.innerText("#chooser")).split("\n").filter(Boolean).join(" | ");
+    check("settings: Add mailbox offers Gmail, Outlook and other providers", (await options.isVisible("#chooseGmail")) && (await options.isVisible("#chooseOutlook")) && (await options.isVisible("#chooseOther")), choices);
+    check("settings: without a Google app, Gmail says it uses an app password", (await options.innerText("#gmailHow")).includes("app password") && !(await options.isVisible("#gmailPasswordLink")));
+    await options.screenshot({ path: path.join(SHOTS, "options-add.png") });
+    await options.click("#chooseGmail");
+    await sleep(300);
+    check("settings: the Gmail form explains app passwords and shows Google's steps", (await options.isVisible("#gmailSteps")) && (await options.innerText(".explain")).includes("What is an app password?") && !(await options.isVisible("#hostRow")));
+    await options.screenshot({ path: path.join(SHOTS, "options-password.png") });
+    await options.click("#passwordBack");
+    check("settings: Back returns to the choices", await options.isVisible("#chooseOther"));
+    await options.click("#chooseOther");
+    check("settings: another provider asks for its mail server", (await options.isVisible("#hostRow")) && !(await options.isVisible("#gmailSteps")));
     await options.fill("#passwordAddress", "someone@example.test");
     await options.fill("#passwordHost", `127.0.0.1:${imap.address().port}`);
     await options.fill("#passwordValue", "not it");
@@ -172,16 +179,31 @@ const only = (...names) => {
     await options.fill("#passwordValue", "right -password");
     await options.click("#passwordSave");
     for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
-    const added =(await options.innerText("#mailboxes")).split("\n").join(" | ");
-    check("settings: the right app password adds the mailbox", added.includes("someone@example.test") && added.includes("App password") && !(await options.isVisible("#passwordForm")), added);
+    const added = (await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("app password") && !(await options.isVisible("#addDialog")), added);
     await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
     await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
     for (let i = 0; i < 30 && (await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     check("settings: and it can be removed again", !(await options.innerText("#mailboxes")).includes("someone@example.test"));
     imap.close();
+
+    await tab("pages");
+    check("settings: shortcut shown", (await options.locator("#shortcut kbd").count()) >= 2, (await options.innerText("#shortcut")).split("\n").join("+"));
     await options.click("#autoFill");
     check("settings: a switch saves at once", (await worker.evaluate(async () => (await chrome.storage.local.get("autoFill")).autoFill)) === true);
     await options.click("#autoFill");
+    await options.screenshot({ path: path.join(SHOTS, "options-pages.png") });
+
+    await tab("advanced");
+    check("settings: without the helper, Advanced says how to finish the setup", await options.isVisible("#helperMissing"));
+    await options.fill("#token", "wrong");
+    await options.click("#save");
+    for (let i = 0; i < 20 && !(await options.innerText("#formMessage")); i++) await sleep(300);
+    check("settings: a wrong token is explained", (await options.innerText("#formMessage")).includes("token is wrong"), await options.innerText("#formMessage"));
+    await options.fill("#token", "demo-token");
+    await options.click("#save");
+    for (let i = 0; i < 20 && (await options.textContent("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
+    check("settings: the right token connects again", (await options.textContent("#connectionState")) === "Mailcode is running");
 
     // --- Auto-fill off: nothing happens until asked
     only("site.eml");
@@ -309,6 +331,7 @@ const only = (...names) => {
     await page.reload();
     check("a trusted sender is filled in", await filledWith(page, "640915"));
     await options.bringToFront();
+    await tab("trusted");
     await options.waitForSelector("#trusted button");
     const trustedText = (await options.innerText("#trusted")).split("\n").join(" | ");
     check("settings lists the trusted sender", trustedText.includes("localhost") && trustedText.includes("127.0.0.1"), trustedText);
@@ -377,14 +400,15 @@ const only = (...names) => {
     await set({ address: "http://127.0.0.1:8399" });
     await options.bringToFront();
     await options.reload();
+    await tab("mailboxes");
     await options.waitForSelector("#mailboxes .pill");
     await options.click("#mailboxes button");
     check("settings: the first click on Remove only asks", (await options.innerText("#mailboxes button")) === "Remove?" && (await options.locator("#mailboxes .pill").count()) === 1);
     await options.click("#mailboxes button");
     await options.waitForSelector("#mailboxes .empty", { timeout: 10000 }).catch(() => {});
-    check("settings: the second click removes the mailbox", (await options.innerText("#mailboxes")).includes("No mailbox yet"), (await options.innerText("#statusCard")).split("\n").join(" | "));
+    check("settings: the second click removes the mailbox", (await options.innerText("#mailboxes")).includes("No mailbox yet"), (await options.innerText("#mailboxes")).split("\n").join(" | "));
     await sleep(500);
-    await options.screenshot({ path: path.join(SHOTS, "options-empty.png"), fullPage: true });
+    await options.screenshot({ path: path.join(SHOTS, "options-empty.png") });
   } catch (error) {
     check("run finished", false, error.message.split("\n")[0]);
   } finally {
