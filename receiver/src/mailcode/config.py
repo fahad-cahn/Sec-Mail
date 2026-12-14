@@ -28,9 +28,10 @@ DEFAULTS = {
 # The Microsoft app that Mailcode itself is registered as, so that "Add
 # Outlook" works for everyone without a setup of their own. A client ID of
 # this kind is not a secret: it is meant to be shipped inside the program,
-# and each person still signs in to their own account. Empty until the
-# project's own app is registered; a client ID in config.json wins over it.
-BUILT_IN_OUTLOOK_CLIENT_ID = ""
+# and each person still signs in to their own account. It is registered for
+# personal Microsoft accounts with read-only mail access (Mail.Read) and has
+# no secret. A client ID in config.json wins over it.
+BUILT_IN_OUTLOOK_CLIENT_ID = "5158d896-995d-454a-92c3-18d6798b9fa0"
 
 
 def outlook_client_id(config: dict) -> str:
