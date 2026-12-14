@@ -11,7 +11,7 @@ is in the box. You never open your inbox.
 
 ![Mailcode showing a code](docs/images/popup.png)
 
-- Works in **Chrome** and **Edge**, on **Windows** and **Mac**.
+- Works in **Chrome**, **Edge**, **Firefox** and **Zen**, on **Windows** and **Mac**.
 - Works with **Gmail**, **Outlook** and other email.
 - Runs on **your own computer**. Your email is not sent anywhere.
 - It can only **read** email. It cannot send or delete anything.
@@ -68,6 +68,27 @@ not near the clock. To remove Mailcode, do the same three steps with
 
 The Mac version is new. It was tested on a Mac in the cloud, not yet on many
 real ones. If something is off, please tell us.
+
+### In Firefox or Zen
+
+Do steps 1 and 2 above first. Then, instead of step 3:
+
+1. Type `about:debugging` in the address bar and press Enter.
+2. Click **This Firefox** on the left (in Zen it says **This Zen**).
+3. Click **Load Temporary Add-on…**
+4. Open the folder **`extension-firefox`** inside the Mailcode folder and
+   choose the file **`manifest.json`**.
+
+**Good to know:** added this way, Firefox forgets Mailcode every time you
+close the browser, and you do these four steps again. Firefox only keeps an
+add-on for good when Mozilla has signed it. When a signed file named
+`mailcode-firefox.xpi` is on the
+[releases page](https://github.com/fahad-cahn/mailcode/releases), use that
+instead: drag it into the Firefox window and click **Add**. It stays.
+
+Other browsers built on Firefox (LibreWolf, Waterfox, Floorp) should work the
+same way. Other browsers built on Chrome (Brave, Vivaldi, Opera) should work
+like Chrome. Those have not been tested yet.
 
 ## Use it
 

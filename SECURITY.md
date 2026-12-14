@@ -51,6 +51,9 @@ folder on a shared drive.
 - The service only listens on this computer (`127.0.0.1`), asks for a secret
   on every request, refuses requests that come from websites, and, once
   installed, only answers the Mailcode extension itself, not other extensions.
+- In Firefox the extension's address is different on every computer, so the
+  service cannot know it beforehand. It listens to the addresses the helper
+  wrote down, and Firefox only lets the Mailcode extension reach the helper.
 - **Press the button for me** (off unless you switch it on) only clicks when
   the code came from the page's own site and there is exactly one button it
   could be.

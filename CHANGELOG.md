@@ -2,6 +2,12 @@
 
 The newest version is at the top.
 
+## 0.15
+
+- **Firefox and Zen.** Mailcode now runs in Firefox and in browsers built on
+  it. The README says how to add it ("In Firefox or Zen"). Until Mozilla has
+  signed Mailcode, Firefox forgets it when the browser closes.
+
 ## 0.14
 
 - **Mailcode for Mac.** Chrome and Edge on a Mac, with an icon in the menu

@@ -72,7 +72,8 @@ Your own Azure app can be used the same way with
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
 - A code box inside an embedded frame is filled when the email comes from the frame's own site. In a frame Mailcode needs a real code box; it does not go by the page's wording there.
 - **Show codes for other programs** needs the icon near the clock to be running, and makes Mailcode look at your mailboxes every 10 seconds all day instead of only when a page asks.
-- Windows and macOS; Chrome and Edge (and other Chromium browsers such as Brave). Not Safari or Firefox.
+- Windows and macOS; Chrome, Edge, Firefox and Zen. Other browsers built on Chrome or Firefox should work but are not tested. Not Safari.
+- In Firefox an add-on that Mozilla has not signed is forgotten when the browser closes. See "In Firefox" below.
 
 ## On a Mac
 
@@ -91,6 +92,41 @@ Python 3.11 or newer is needed; the one that comes with a Mac's developer
 tools is older, so the installer looks for one from python.org or Homebrew.
 On a Mac a notice for a code cannot be clicked to copy it; use **Copy the
 newest code** in the menu-bar icon.
+
+## In Firefox
+
+Firefox, and the browsers built on it (Zen, LibreWolf, Waterfox, Floorp), run
+the same extension with a few lines of its manifest written differently: the
+background script is a page instead of a service worker, the extension has a
+fixed ID (`mailcode@fahad-cahn.github.io`), and Firefox is told not to turn
+the calls to the service on this computer into `https`. The installer makes
+that copy, `extension-firefox`, from the `extension` folder
+(`python -m mailcode.firefox`). Do not edit the copy; it is made again every
+time the installer runs.
+
+Two more things differ:
+
+- **The extension's address.** In Chrome the address of the extension's pages
+  follows from its folder, so the service knows it beforehand. In Firefox it
+  is random for every Firefox profile. The helper writes the address down the
+  first time the extension asks it something
+  (`receiver/data/native/firefox-origins.json`), and the service listens to
+  the addresses on that list. Firefox itself only lets Mailcode's extension
+  reach the helper.
+- **Staying installed.** Firefox keeps an unsigned add-on only until it
+  closes. `.github/workflows/firefox-sign.yml` has Mozilla sign each release
+  and attaches `mailcode-firefox.xpi` to it, once the repository owner has
+  put two keys from their Mozilla account into the repository's secrets (the
+  file says which). Signing is free.
+
+The Firefox version is tested in a real, hidden Firefox:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\browser\run.ps1 firefox
+```
+
+Set `MAILCODE_FIREFOX` to another program (for example `zen.exe`) to test a
+browser built on Firefox.
 
 ## Staying up to date
 

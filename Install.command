@@ -106,6 +106,11 @@ echo "  3. Press Cmd+Shift+G, press Cmd+V to paste this folder, press Enter, the
 echo "       $EXTENSION"
 echo "  4. On the Mailcode page that opens, click \"Add mailbox\"."
 echo
+if [ -d "/Applications/Firefox.app" ] || [ -d "/Applications/Zen.app" ] || [ -d "/Applications/Zen Browser.app" ]; then
+    echo "Using Firefox or Zen? The README says how to add Mailcode there (\"In Firefox or Zen\")."
+    echo "  Its folder is: $ROOT/extension-firefox"
+    echo
+fi
 if [ "$NO_BROWSER" = 0 ]; then
     printf '%s' "$EXTENSION" | pbcopy 2>/dev/null && echo "The folder's path is copied."
     if [ -n "$BROWSER" ] && open -a "$BROWSER" "$PAGE" 2>/dev/null; then

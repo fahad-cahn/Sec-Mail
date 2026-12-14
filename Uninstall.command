@@ -32,6 +32,8 @@ else
           "$HOME/Library/Application Support/"*/*/NativeMessagingHosts/com.mailcode.host.json 2>/dev/null
 fi
 
+rm -rf "$ROOT/extension-firefox"  # the copy the installer made for Firefox
+
 if [ -n "$delete" ]; then
     rm -rf "$RECEIVER/data" "$RECEIVER/.venv"
     echo "Your mailbox sign-ins and settings are deleted."
