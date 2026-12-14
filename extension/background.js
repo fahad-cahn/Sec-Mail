@@ -26,6 +26,7 @@ import {
   senderText,
   siteOf,
   trustSender,
+  updateIfChanged,
 } from "./lib.js";
 
 async function resolve(tab, { auto, watching = 0, skip = [] }) {
@@ -162,6 +163,18 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
 });
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === "install") chrome.runtime.openOptionsPage();
+  // Tabs that were already open have no content script (or a dead one from
+  // the version before): put the current one in, so nobody has to reload pages.
+  for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+  }
 });
+
+// Pick up a newer version from the extension's folder without anyone pressing "reload".
+updateIfChanged();
+chrome.runtime.onStartup.addListener(updateIfChanged);
+// `alarms` is missing only while a version from before it was added is still loaded.
+chrome.alarms?.create("mailcode-update", { periodInMinutes: 1 });
+chrome.alarms?.onAlarm.addListener((alarm) => alarm.name === "mailcode-update" && updateIfChanged());

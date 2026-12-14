@@ -13,6 +13,25 @@ export const DEFAULT_SETTINGS = {
   autoFill: true, // fill a fresh code from a matching sender without being asked
 };
 
+// An extension loaded from a folder keeps running the version it was loaded
+// with until someone presses "reload" on Chrome's extensions page. This does
+// that by itself: when the manifest in the folder has a different version
+// from the one that is running, the extension reloads. Returns true when a
+// reload was started. (An extension installed from a store never differs.)
+export async function updateIfChanged() {
+  try {
+    const response = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+    const onDisk = (await response.json()).version;
+    if (onDisk && onDisk !== chrome.runtime.getManifest().version) {
+      chrome.runtime.reload();
+      return true;
+    }
+  } catch {
+    // Not readable right now; try again next time.
+  }
+  return false;
+}
+
 export async function getSettings() {
   const saved = await chrome.storage.local.get(DEFAULT_SETTINGS);
   return { ...saved, address: saved.address.replace(/\/+$/, "") };

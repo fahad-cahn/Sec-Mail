@@ -4,8 +4,23 @@
 // never talks to the mail service itself.
 
 (() => {
-  if (window.__mailcodeLoaded || window.top !== window) return;
-  window.__mailcodeLoaded = true;
+  if (window.top !== window) return;
+  // When the extension is reloaded, the copy of this script already in the
+  // page loses its connection, and a new copy is put in. Each copy carries its
+  // own mark; a copy that no longer holds the mark, or has lost its
+  // connection, removes itself.
+  const mark = Symbol("mailcode");
+  window.__mailcodeMark = mark;
+  for (const old of document.querySelectorAll("mailcode-ui")) old.remove();
+  const stoppers = [];
+  let stopped = false;
+  const alive = () => {
+    if (stopped) return false;
+    if (window.__mailcodeMark === mark && chrome.runtime?.id) return true;
+    stopped = true;
+    for (const stop of stoppers) stop();
+    return false;
+  };
 
   const WATCH_MS = 3 * 60 * 1000; // how long a page keeps waiting for the email
   const SHOW_SECONDS = 30; // how long a code stays on screen
@@ -323,7 +338,7 @@
   }
 
   function look() {
-    if (!settings.token) return;
+    if (!alive() || !settings.token) return;
     const found = findField();
     anchor = found ? (found.boxes ? found.boxes.at(-1) : found.field) : null;
     if (found) mount();
@@ -460,7 +475,7 @@
     const started = Date.now();
     let handOver = false;
     try {
-      while (Date.now() - started < WATCH_MS && settings.autoFill && settings.token) {
+      while (alive() && Date.now() - started < WATCH_MS && settings.autoFill && settings.token) {
         if (wantedNow) {
           handOver = true;
           break;
@@ -524,12 +539,22 @@
   chrome.storage.local.get(wanted).then((saved) => {
     settings = saved;
     look();
-    new MutationObserver(lookSoon).observe(document.documentElement, { childList: true, subtree: true });
+    const observer = new MutationObserver(lookSoon);
+    observer.observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener("focusin", lookSoon, true);
     window.addEventListener("scroll", placeButton, { capture: true, passive: true });
     window.addEventListener("resize", placeButton, { passive: true });
-    // Catches layout shifts that fire no event, while a button is showing.
-    setInterval(() => anchor && placeButton(), 1000);
+    // Catches layout shifts that fire no event while a button is showing, and
+    // notices when this copy of the script has been replaced.
+    const ticker = setInterval(() => alive() && anchor && placeButton(), 1000);
+    stoppers.push(
+      () => observer.disconnect(),
+      () => clearInterval(ticker),
+      () => document.removeEventListener("focusin", lookSoon, true),
+      () => window.removeEventListener("scroll", placeButton, { capture: true }),
+      () => window.removeEventListener("resize", placeButton),
+      () => host.remove(),
+    );
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;

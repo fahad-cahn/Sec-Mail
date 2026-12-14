@@ -4,7 +4,7 @@ When a site emails you a sign-in code, Mailcode gets it for you. The code is
 typed into the sign-in page when the email really comes from that site, and
 copied to your clipboard otherwise. You never open your inbox.
 
-> **Status: early version (v0.4).** Built for one person's own computer.
+> **Status: early version (v0.5).** Built for one person's own computer.
 > It has not been security-reviewed.
 
 ## How it works
@@ -58,6 +58,11 @@ Add `-Remove` to turn that off again. To run it in a visible window instead, use
 1. Open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked** and choose the `extension` folder.
 2. The settings page opens. In a second terminal run `.venv\Scripts\python -m mailcode.pair` and paste the address and token it prints.
 3. Click **Save and test**. Your mailboxes should be listed as connected.
+
+After that the extension keeps itself up to date: when the files in the
+`extension` folder change to a newer version, it reloads itself within a minute
+(or at once when you open its popup), and puts itself back into the tabs you
+have open. You do not need the reload button on `chrome://extensions`.
 
 ## Use
 

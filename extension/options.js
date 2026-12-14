@@ -1,4 +1,13 @@
-import { DEFAULT_ADDRESS, getSettings, getStatus, trustedSenders, untrustSender } from "./lib.js";
+import {
+  DEFAULT_ADDRESS,
+  getSettings,
+  getStatus,
+  trustedSenders,
+  untrustSender,
+  updateIfChanged,
+} from "./lib.js";
+
+updateIfChanged();
 
 const $ = (id) => document.getElementById(id);
 
@@ -87,6 +96,8 @@ async function showTrusted() {
 }
 showTrusted();
 chrome.storage.onChanged.addListener((changes) => changes.trustedSenders && showTrusted());
+
+$("version").textContent = `Mailcode ${chrome.runtime.getManifest().version}`;
 
 const commands = await chrome.commands.getAll();
 const keys = commands.find((command) => command.name === "grab-code")?.shortcut;

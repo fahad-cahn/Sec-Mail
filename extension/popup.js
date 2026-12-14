@@ -9,6 +9,7 @@ import {
   problemsText,
   senderText,
   siteOf,
+  updateIfChanged,
 } from "./lib.js";
 
 const $ = (id) => document.getElementById(id);
@@ -157,7 +158,14 @@ $("open").addEventListener("click", async () => {
 });
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
-[tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-site = siteOf(tab?.url ?? "");
-showStatus();
-load(false);
+if (await updateIfChanged()) {
+  // A newer version is in the folder: the extension restarts itself, which closes this popup.
+  showOnly("problem");
+  $("problem").className = "muted";
+  $("problem").textContent = "Mailcode was updated. Click the icon again.";
+} else {
+  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  site = siteOf(tab?.url ?? "");
+  showStatus();
+  load(false);
+}
