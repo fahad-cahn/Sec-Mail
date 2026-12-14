@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mailcode</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header>
+        <h1>Mailcode</h1>
+        <a href="#" id="settings" class="muted">Settings</a>
+      </header>
+
+      <section id="waiting">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="muted" style="text-align: center" role="status">Looking for the emailed code…</p>
+      </section>
+
+      <section id="result" hidden>
+        <div class="code" id="code" aria-label="Sign-in code"></div>
+        <p class="muted" id="from" style="margin-top: 8px"></p>
+        <p class="muted" id="note" role="status"></p>
+      </section>
+
+      <p id="problem" class="warn" role="alert" hidden></p>
+
+      <div class="row">
+        <button id="copy" class="primary" hidden>Copy</button>
+        <button id="fill" hidden>Fill in</button>
+        <button id="again" hidden>Get a newer one</button>
+      </div>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

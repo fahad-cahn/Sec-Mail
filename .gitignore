@@ -1,0 +1,6 @@
+# Private: the pairing token, account list and mailbox sign-ins live here.
+receiver/data/
+receiver/.venv/
+__pycache__/
+*.pyc
+*.egg-info/

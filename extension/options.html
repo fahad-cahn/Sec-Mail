@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mailcode settings</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>Mailcode settings</h1>
+      <p class="muted">
+        Mailcode gets its codes from a small service running on this computer. Start the service,
+        run <code>python -m mailcode.pair</code>, and paste what it prints here.
+      </p>
+
+      <label>
+        Address
+        <input type="text" id="address" spellcheck="false" autocomplete="off" />
+      </label>
+      <label>
+        Token
+        <input type="password" id="token" spellcheck="false" autocomplete="off" />
+      </label>
+
+      <div class="row" style="display: flex; gap: 8px">
+        <button id="save" class="primary">Save and test</button>
+      </div>
+
+      <div id="status" role="status"></div>
+
+      <p class="muted">
+        Shortcut: <strong>Alt+Shift+O</strong> gets the code, copies it, and fills it in when the
+        email comes from the site you are on. Change the shortcut at
+        <code>chrome://extensions/shortcuts</code>.
+      </p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

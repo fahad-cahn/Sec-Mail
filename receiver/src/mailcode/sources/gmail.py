@@ -1,0 +1,108 @@
+"""Gmail, through the Gmail API with read-only permission."""
+
+import base64
+import threading
+from email.utils import parseaddr
+
+import requests
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+
+from mailcode import config
+from mailcode.extract import html_to_text
+from mailcode.sources import Message, SourceError
+
+SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+API = "https://gmail.googleapis.com/gmail/v1/users/me"
+TIMEOUT = 15
+
+
+def _decode(data: str) -> str:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
+
+
+def _body_text(payload: dict) -> str:
+    """All readable text of a message: the plain part, then the HTML part as text."""
+    plain, html = [], []
+
+    def walk(part: dict) -> None:
+        data = part.get("body", {}).get("data")
+        mime = part.get("mimeType", "")
+        if data and mime == "text/plain":
+            plain.append(_decode(data))
+        elif data and mime == "text/html":
+            html.append(html_to_text(_decode(data)))
+        for child in part.get("parts", []):
+            walk(child)
+
+    walk(payload)
+    return "\n".join(plain + html)
+
+
+class GmailSource:
+    def __init__(self, name: str):
+        self.name = name
+        self._file = config.token_file("gmail", name)
+        self._lock = threading.Lock()
+        self._seen: dict[str, Message] = {}
+
+    def _access_token(self) -> str:
+        if not self._file.exists():
+            raise SourceError(f"not signed in. Run: python -m mailcode.signin gmail {self.name}")
+        creds = Credentials.from_authorized_user_file(str(self._file))
+        if not creds.valid:
+            try:
+                creds.refresh(Request())
+            except RefreshError as error:
+                raise SourceError(
+                    f"the sign-in has expired. Run: python -m mailcode.signin gmail {self.name}"
+                ) from error
+            self._file.write_text(creds.to_json(), encoding="utf-8")
+        return creds.token
+
+    def _get(self, path: str, token: str, **params) -> dict:
+        response = requests.get(
+            f"{API}/{path}",
+            params=params,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=TIMEOUT,
+        )
+        if response.status_code != 200:
+            raise SourceError(f"Gmail answered with error {response.status_code}.")
+        return response.json()
+
+    def recent(self, since: float) -> list[Message]:
+        """Messages that arrived after `since`, newest first."""
+        with self._lock:
+            try:
+                token = self._access_token()
+                # A minute of slack: Gmail's search rounds times.
+                listing = self._get("messages", token, q=f"after:{int(since) - 60}", maxResults=10)
+                messages = []
+                for item in listing.get("messages", []):
+                    message = self._seen.get(item["id"])
+                    if message is None:
+                        message = self._read(item["id"], token)
+                        self._seen[item["id"]] = message
+                    if message.received >= since:
+                        messages.append(message)
+            except requests.RequestException as error:
+                raise SourceError("could not reach Gmail.") from error
+            # Forget what is no longer recent, so nothing piles up in memory.
+            self._seen = {k: m for k, m in self._seen.items() if m.received >= since - 3600}
+            return sorted(messages, key=lambda m: m.received, reverse=True)
+
+    def _read(self, message_id: str, token: str) -> Message:
+        raw = self._get(f"messages/{message_id}", token, format="full")
+        headers = {h["name"].lower(): h["value"] for h in raw["payload"].get("headers", [])}
+        sender_name, sender_email = parseaddr(headers.get("from", ""))
+        return Message(
+            id=message_id,
+            account=self.name,
+            sender_name=sender_name,
+            sender_email=sender_email.lower(),
+            subject=headers.get("subject", ""),
+            text=_body_text(raw["payload"]),
+            received=int(raw["internalDate"]) / 1000,
+        )
