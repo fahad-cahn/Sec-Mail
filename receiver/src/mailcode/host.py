@@ -126,6 +126,10 @@ def answer(message: dict) -> dict:
         return {"ok": False, "error": "disabled"}  # automated tests must not touch the real service
     config = settings.load()
     command = message.get("cmd")
+    if message.get("origin"):
+        from mailcode import firefox
+
+        firefox.remember_origin(message["origin"])  # a Firefox saying where its copy of the extension lives
     if command == "start":
         _start(config["port"])
     elif command == "stop":

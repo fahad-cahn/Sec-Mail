@@ -24,12 +24,15 @@ $extension = Join-Path $root 'extension'
 $native    = Join-Path $receiver 'data\native'
 $hostName  = 'com.mailcode.host'
 $browsers  = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts', 'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts'
+$firefoxes = 'HKCU:\Software\Mozilla\NativeMessagingHosts', 'HKCU:\Software\Zen\NativeMessagingHosts',
+             'HKCU:\Software\LibreWolf\NativeMessagingHosts', 'HKCU:\Software\Waterfox\NativeMessagingHosts'
 
 if ($Uninstall) {
     'Removing Mailcode from this computer...'
     # Stops the service and the icon near the clock, and stops them starting with Windows.
     & (Join-Path $root 'scripts\autostart.ps1') -Remove | Out-Null
-    foreach ($key in $browsers) { Remove-Item (Join-Path $key $hostName) -ErrorAction SilentlyContinue }
+    foreach ($key in $browsers + $firefoxes) { Remove-Item (Join-Path $key $hostName) -ErrorAction SilentlyContinue }
+    Remove-Item (Join-Path $root 'extension-firefox') -Recurse -Force -ErrorAction SilentlyContinue
 
     $data = Join-Path $receiver 'data'
     $answer = if ($KeepData) { 'n' } else { Read-Host 'Also delete your mailbox sign-ins and settings from this computer? [Y/n]' }
@@ -125,6 +128,28 @@ foreach ($key in $browsers) {
     if ((Get-Item $entry).GetValue('') -ne $manifest) { throw "Could not register Mailcode's helper at $entry." }
 }
 
+# Firefox, and the browsers built on it (Zen, LibreWolf, Waterfox, Floorp), run a
+# copy of the extension with a few manifest lines changed, and find the helper
+# through their own place in the registry.
+& $venvPython -m mailcode.firefox | Out-Null
+$firefoxExtension = Join-Path $root 'extension-firefox'
+$firefoxWrapper   = Join-Path $native 'host.bat'
+Set-Content -Path $firefoxWrapper -Encoding ASCII -Value "@echo off`r`n`"$venvPython`" -m mailcode.host"
+$firefoxManifest  = Join-Path $native "$hostName.firefox.json"
+$firefoxText = @{
+    name               = $hostName
+    description        = 'Mailcode: lets the extension find and start its local service'
+    path               = $firefoxWrapper
+    type               = 'stdio'
+    allowed_extensions = @('mailcode@fahad-cahn.github.io')
+} | ConvertTo-Json
+[IO.File]::WriteAllText($firefoxManifest, $firefoxText)
+foreach ($key in $firefoxes) {
+    $entry = Join-Path $key $hostName
+    New-Item -Path $entry -Force | Out-Null
+    Set-Item -Path $entry -Value $firefoxManifest
+}
+
 # --- 3. Start with Windows, and start now
 & (Join-Path $root 'scripts\autostart.ps1') | Out-Null
 
@@ -145,6 +170,13 @@ $page   = if ($chrome) { 'chrome://extensions' } else { 'edge://extensions' }
 "       $extension"
 '  3. On the Mailcode page that opens, click "Add mailbox".'
 ''
+$hasFirefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe", "$env:ProgramFiles\Zen Browser\zen.exe", "$env:LOCALAPPDATA\Zen Browser\zen.exe" |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($hasFirefox) {
+    'Using Firefox or Zen? The README says how to add Mailcode there ("In Firefox or Zen").'
+    "  Its folder is: $firefoxExtension"
+    ''
+}
 if (-not $NoBrowser) {
     try { Set-Clipboard -Value $extension; 'The folder''s path is copied: paste it into the folder window with Ctrl+V.' } catch { }
     $browser = if ($chrome) { $chrome } else { $edge }

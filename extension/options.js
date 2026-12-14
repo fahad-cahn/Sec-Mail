@@ -15,6 +15,7 @@ import {
   setAlwaysWatch,
   setSiteRule,
   siteRules,
+  FIREFOX,
   helper,
   INSTALLER,
   onMac,
@@ -410,10 +411,15 @@ async function showShortcut() {
     $("shortcut").replaceChildren(...keys.split("+").map((key) => element("kbd", "", key)));
   } else {
     $("shortcut").replaceChildren(element("span", "pill caution", "Not set"));
-    $("shortcutNote").textContent = "Chrome left it empty because another extension uses the keys. Choose your own.";
+    $("shortcutNote").textContent = "The browser left it empty because another extension uses the keys. Choose your own.";
   }
 }
-$("changeShortcut").addEventListener("click", () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
+$("changeShortcut").addEventListener("click", () => {
+  if (!FIREFOX) return chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+  // Firefox does not let an extension open its own pages. Newer ones have a call for exactly this.
+  if (chrome.commands.openShortcutSettings) return chrome.commands.openShortcutSettings();
+  $("shortcutNote").textContent = "Open the Add-ons page (Ctrl+Shift+A), click the gear at the top, then Manage Extension Shortcuts.";
+});
 // Coming back to this tab, show what changed meanwhile.
 window.addEventListener("focus", () => {
   showShortcut();

@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 *.egg-info/
 node_modules/
+# Made by the installer from the extension folder (python -m mailcode.firefox).
+extension-firefox/

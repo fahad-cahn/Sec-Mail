@@ -44,6 +44,8 @@ export async function getSettings() {
 export const MAC = /mac/i.test(globalThis.navigator?.userAgentData?.platform ?? globalThis.navigator?.platform ?? "");
 export const INSTALLER = MAC ? "Install.command" : "Install.cmd";
 export const onMac = (windowsWording, macWording) => (MAC ? macWording : windowsWording);
+// Firefox and the browsers built on it (Zen, LibreWolf, …).
+export const FIREFOX = chrome.runtime.getURL("").startsWith("moz-extension://");
 
 // ---- The helper on this computer -------------------------------------------
 // Install.cmd registers a small helper program that only this extension may
@@ -55,6 +57,9 @@ const HELPER = "com.mailcode.host";
 
 export async function helper(message) {
   try {
+    // In Firefox the extension's address differs on every computer; telling
+    // the helper lets the service know these calls are Mailcode's own.
+    if (FIREFOX) message = { ...message, origin: new URL(chrome.runtime.getURL("")).origin };
     const answer = await chrome.runtime.sendNativeMessage(HELPER, message);
     return answer?.ok ? answer : null;
   } catch {
@@ -241,6 +246,10 @@ export function problemsText(problems) {
 // Copy from the background worker, which has no page of its own: a hidden
 // extension page does the copying. Returns whether it worked.
 export async function copyInBackground(text) {
+  if (!chrome.offscreen) {
+    // Firefox: the background script is a page itself and may copy directly.
+    return navigator.clipboard.writeText(text).then(() => true, () => false);
+  }
   try {
     if (!(await chrome.offscreen.hasDocument())) {
       await chrome.offscreen.createDocument({

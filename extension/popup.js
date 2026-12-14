@@ -324,7 +324,7 @@ $("report").addEventListener("click", async () => {
     "**Mailcode problem report**",
     "",
     `- Mailcode ${chrome.runtime.getManifest().version}`,
-    `- Browser: ${navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/)?.[0] ?? "unknown"}`,
+    `- Browser: ${navigator.userAgent.match(/(Edg|Firefox|Chrome)\/[\d.]+/)?.[0] ?? "unknown"}`,
     `- Site: ${site || "(not a web page)"}`,
     `- Rule for this site: ${(await siteRules())[site] ?? "automatic"}`,
   ];

@@ -29,6 +29,7 @@ from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qs, urlsplit
 
 from mailcode import config as settings
+from mailcode import firefox
 from mailcode.accounts import AccountError, SignIns, add_with_password
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder
@@ -81,6 +82,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    @staticmethod
+    def _is_our_firefox(origin: str) -> bool:
+        # In Firefox the extension's address differs on every computer; the
+        # helper wrote down the ones that are Mailcode's (see firefox.py).
+        return origin.startswith("moz-extension://") and origin in firefox.known_origins()
+
     def _allowed(self) -> bool:
         # The Host check stops a web page from reaching us under another name
         # (DNS rebinding); the Origin check stops ordinary pages outright.
@@ -94,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         # Once installed, only the Mailcode extension itself is listened to,
         # not any other extension that might have got hold of the token.
-        if origin and self.extension and origin != self.extension:
+        if origin and self.extension and origin != self.extension and not self._is_our_firefox(origin):
             self._send(403, {"error": "forbidden"})
             return False
         sent = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()

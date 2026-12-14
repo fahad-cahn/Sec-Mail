@@ -1,12 +1,14 @@
 # Runs Mailcode's tests on every change.
-#  - Windows: the service's own tests (saved sign-ins use Windows' data protection).
+#  - Windows: the service's own tests (saved sign-ins use Windows' data protection),
+#    and Mozilla's checker on the Firefox copy of the extension.
 #  - Mac: a real install with Install.command on a real Mac, the service tests,
-#    a sign-in code filled into a page in Microsoft Edge, and a real uninstall.
+#    a sign-in code filled into a page in Microsoft Edge and in Firefox, and a
+#    real uninstall.
 name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, firefox]
   pull_request:
 
 jobs:
@@ -25,6 +27,11 @@ jobs:
       - name: Check the extension's scripts for mistakes
         shell: bash
         run: for file in extension/*.js; do node --check "$file"; done
+      - name: Make the Firefox copy and run Mozilla's own checker on it
+        shell: bash
+        run: |
+          python -m mailcode.firefox
+          npx --yes web-ext@8 lint --source-dir extension-firefox
 
   mac:
     name: Install, use and remove (Mac)
@@ -79,6 +86,14 @@ jobs:
           npm install --no-audit --no-fund
           node mac-check.cjs
 
+      - name: Fill a code into a page in Firefox
+        working-directory: tests/browser
+        env:
+          MAILCODE_REAL: "1"
+        run: |
+          test -f "$HOME/Library/Application Support/Mozilla/NativeMessagingHosts/com.mailcode.host.json"
+          node firefox.cjs
+
       - name: Save the logs
         if: always()
         run: |
@@ -92,6 +107,7 @@ jobs:
           sleep 2
           test ! -e "$HOME/Library/LaunchAgents/com.mailcode.menubar.plist"
           test ! -e "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mailcode.host.json"
+          test ! -e "$HOME/Library/Application Support/Mozilla/NativeMessagingHosts/com.mailcode.host.json"
           test ! -d receiver/data
           ! nc -nz 127.0.0.1 8377
           ! ps -axo command= | grep -q "[m]ailcode\."

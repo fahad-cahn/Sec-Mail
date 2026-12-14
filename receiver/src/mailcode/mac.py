@@ -29,6 +29,9 @@ HOST_NAME = "com.mailcode.host"
 AGENT_NAME = "com.mailcode.menubar"
 AGENT_FILE = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_NAME}.plist"
 
+# Firefox and the browsers built on it, in the same place.
+FIREFOX_FOLDERS = {"Firefox": "Mozilla", "Zen": "zen", "LibreWolf": "LibreWolf", "Waterfox": "Waterfox", "Floorp": "Floorp"}
+
 # Where each browser looks for helpers, under ~/Library/Application Support.
 BROWSER_FOLDERS = {
     "Google Chrome": "Google/Chrome",
@@ -98,11 +101,23 @@ def register_helper() -> list[str]:
         hosts.mkdir(parents=True, exist_ok=True)
         (hosts / f"{HOST_NAME}.json").write_text(manifest, encoding="utf-8")
         told.append(browser)
+
+    from mailcode import firefox
+
+    firefox.build()  # the copy of the extension that Firefox loads
+    for browser, folder in FIREFOX_FOLDERS.items():
+        home = support_folder() / folder
+        if not home.exists() and browser != "Firefox":
+            continue
+        hosts = home / "NativeMessagingHosts"
+        hosts.mkdir(parents=True, exist_ok=True)
+        (hosts / f"{HOST_NAME}.json").write_text(firefox.host_manifest(wrapper), encoding="utf-8")
+        told.append(browser)
     return told
 
 
 def unregister_helper() -> None:
-    for folder in BROWSER_FOLDERS.values():
+    for folder in [*BROWSER_FOLDERS.values(), *FIREFOX_FOLDERS.values()]:
         (support_folder() / folder / "NativeMessagingHosts" / f"{HOST_NAME}.json").unlink(missing_ok=True)
 
 
