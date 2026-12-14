@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome to Mailcode</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="welcome-body">
+    <main class="welcome">
+      <img src="icons/128.png" alt="" width="64" height="64" class="welcome-logo" />
+      <h1>Welcome to Mailcode</h1>
+      <p class="muted lead">
+        Mailcode types in the codes that websites email you. Three short steps and you are set.
+      </p>
+
+      <ol class="guide">
+        <li id="stepService" data-state="waiting">
+          <span class="step-mark" aria-hidden="true">1</span>
+          <div class="setting">
+            <strong>Mailcode is running on this computer</strong>
+            <span class="muted" id="serviceText">Checking…</span>
+          </div>
+          <button id="serviceAction" hidden>Check again</button>
+        </li>
+        <li id="stepMailbox" data-state="waiting">
+          <span class="step-mark" aria-hidden="true">2</span>
+          <div class="setting">
+            <strong>Add the mailbox your codes arrive in</strong>
+            <span class="muted" id="mailboxText">Gmail, Outlook or another provider. Mailcode can only read it.</span>
+          </div>
+          <button id="mailboxAction" class="primary">Add mailbox</button>
+        </li>
+        <li id="stepPractice" data-state="waiting">
+          <span class="step-mark" aria-hidden="true">3</span>
+          <div class="setting">
+            <strong>See it work</strong>
+            <span class="muted" id="practiceText">A practice sign-in page with a pretend code. Nothing real is used.</span>
+          </div>
+          <button id="practiceAction">Open practice page</button>
+        </li>
+      </ol>
+
+      <section id="allDone" class="done-card" hidden>
+        <strong>You are all set.</strong>
+        <span class="muted">
+          Sign in to websites as usual. When one emails you a code, Mailcode types it in. You can
+          close this tab.
+        </span>
+        <button id="openSettings">Open settings</button>
+      </section>
+    </main>
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

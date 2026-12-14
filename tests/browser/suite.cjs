@@ -29,6 +29,11 @@ const PAGES = {
   "/nothing": `<!doctype html><meta charset="utf-8"><title>Notes</title><body style="font-family:system-ui;margin:60px"><h2>My notes</h2><input id="one" style="font-size:18px;padding:8px"></body>`,
   "/row": shell(`<p>Enter this code to continue.</p><div><input class="r" autocomplete="one-time-code" style="width:50px;height:50px">${'<input class="r" style="width:50px;height:50px">'.repeat(5)}</div>`),
   "/verify": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto"><h2>Confirm your email</h2><p>We sent you an email with a verification link. Click the link to finish.</p></body>`,
+  "/readme": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;margin:40px">
+    <input id="one" aria-label="Go to file" placeholder="Go to file" style="font-size:16px;padding:6px">
+    <h1>A project page</h1><p>The site says "we sent a code to your email", and the verification code is typed in for you.</p>
+    ${"<p>This is a long page about a project. It explains many things at length and is not a sign-in step at all.</p>".repeat(60)}</body>`,
+  "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
   "/promo": shell(`<form><label>Promo code <input id="one" name="promo_code"></label></form>`),
 };
 
@@ -48,6 +53,11 @@ const only = (...names) => {
 
 (async () => {
   const site = http.createServer((req, res) => {
+    if (req.url === "/latest.json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ version: "99.0.0" }));
+      return;
+    }
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(PAGES[req.url] ?? PAGES["/"]);
   });
@@ -138,7 +148,9 @@ const only = (...names) => {
     await options.screenshot({ path: path.join(SHOTS, "options.png") });
 
     // --- Adding a mailbox: the chooser, then an app password against a tiny mail server inside this test
+    const imapSockets = new Set();
     const imap = net.createServer((socket) => {
+      imapSockets.add(socket);
       socket.write("* OK ready\r\n");
       socket.on("data", (data) => {
         for (const line of data.toString().split("\r\n").filter(Boolean)) {
@@ -181,11 +193,27 @@ const only = (...names) => {
     for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     const added = (await options.innerText("#mailboxes")).split("\n").join(" | ");
     check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("app password") && !(await options.isVisible("#addDialog")), added);
+    // The mail server goes away: the mailbox needs attention, and says so.
+    imap.close();
+    for (const socket of imapSockets) socket.destroy();
+    await sleep(3000);
+    await options.reload();
+    await tab("mailboxes");
+    for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("Needs attention"); i++) await sleep(300);
+    const broken = (await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: a mailbox that stopped working says so and offers Sign in again", broken.includes("Needs attention") && broken.includes("Sign in again"), broken);
+    for (let i = 0; i < 20 && (await worker.evaluate(() => chrome.action.getBadgeText({}))) !== "!"; i++) await sleep(300);
+    check("the toolbar icon gets a mark when a mailbox needs attention", (await worker.evaluate(() => chrome.action.getBadgeText({}))) === "!", await worker.evaluate(() => chrome.action.getTitle({})));
+    await options.click('#mailboxes li:has-text("someone@example.test") button:has-text("Sign in again")');
+    await sleep(300);
+    check("settings: Sign in again opens the form with the address filled in", (await options.isVisible("#passwordForm")) && (await options.inputValue("#passwordAddress")) === "someone@example.test" && (await options.inputValue("#passwordHost")).startsWith("127.0.0.1:"));
+    await options.click("#addClose");
     await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
     await options.click('#mailboxes button[aria-label="Remove someone@example.test"]');
     for (let i = 0; i < 30 && (await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     check("settings: and it can be removed again", !(await options.innerText("#mailboxes")).includes("someone@example.test"));
-    imap.close();
+    for (let i = 0; i < 20 && (await worker.evaluate(() => chrome.action.getBadgeText({}))) !== ""; i++) await sleep(300);
+    check("the mark goes away once nothing needs attention", (await worker.evaluate(() => chrome.action.getBadgeText({}))) === "");
 
     await tab("pages");
     check("settings: shortcut shown", (await options.locator("#shortcut kbd").count()) >= 2, (await options.innerText("#shortcut")).split("\n").join("+"));
@@ -196,6 +224,29 @@ const only = (...names) => {
 
     await tab("advanced");
     check("settings: without the helper, Advanced says how to finish the setup", await options.isVisible("#helperMissing"));
+    await options.click('#theme button[data-theme-choice="dark"]');
+    await sleep(300);
+    check("settings: choosing Dark turns the page dark", (await options.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await options.getAttribute('#theme button[data-theme-choice="dark"]', "aria-checked")) === "true");
+    await options.screenshot({ path: path.join(SHOTS, "options-advanced-dark.png") });
+    await options.click('#theme button[data-theme-choice="system"]');
+    await sleep(300);
+    check("settings: System goes back to following the computer", (await options.evaluate(() => document.documentElement.dataset.theme)) === undefined);
+
+    await set({ updateUrl: "http://localhost:8765/latest.json", updateCheckedAt: 0, latestVersion: "" });
+    await options.reload();
+    await tab("overview");
+    for (let i = 0; i < 30 && !(await options.isVisible("#updateBanner")); i++) await sleep(300);
+    check("settings: a newer version on GitHub is announced", (await options.isVisible("#updateBanner")) && (await options.innerText("#updateTitle")) === "Mailcode 99.0.0 is available", await options.innerText("#updateTitle").catch(() => ""));
+    await options.screenshot({ path: path.join(SHOTS, "options-update.png") });
+    await tab("advanced");
+    await options.click("#updateCheck");
+    await sleep(400);
+    await tab("overview");
+    check("settings: switching the check off removes the notice", !(await options.isVisible("#updateBanner")));
+    await tab("advanced");
+    await options.click("#updateCheck");
+    await set({ updateUrl: "http://localhost:8765/none.json", latestVersion: "" });
+    await tab("advanced");
     await options.fill("#token", "wrong");
     await options.click("#save");
     for (let i = 0; i < 20 && !(await options.innerText("#formMessage")); i++) await sleep(300);
@@ -288,6 +339,19 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
+    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"]]) {
+      await fresh();
+      only("site.eml");
+      page = await open("http://localhost:8765" + route);
+      await sleep(3500);
+      const seen = await options.evaluate(async (address) => {
+        const [found] = await chrome.tabs.query({ url: address });
+        return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
+      }, "http://localhost:8765" + route);
+      check(`${what} is left alone`, seen.field === false && (await page.inputValue("#one")) === "", JSON.stringify(seen));
+      await page.close();
+    }
+
     // The email arrives a while after the page is opened
     await fresh();
     only();
@@ -372,12 +436,13 @@ const only = (...names) => {
 
     // --- Popup with codes
     await fresh();
-    only("site.eml", "old-other.eml");
+    only("site.eml", "old-other.eml", "verify.eml");
     await sleep(3000);
     await popup.reload();
     await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 });
     await popup.waitForSelector("#recent:not([hidden])", { timeout: 8000 }).catch(() => {});
     check("popup lists the earlier code", /\d{6}/.test(await popup.innerText("#recentList").catch(() => "")), (await popup.innerText("#recentList").catch(() => "")).split("\n").join(" "));
+    check("popup: an earlier verify link can be opened or copied", /Copy link/.test(await popup.innerText("#recentList")) && /Verify/.test(await popup.innerText("#recentList")));
     check("popup shows the service status", (await popup.innerText("#service")).includes("demo connected"), await popup.innerText("#service"));
     check("popup shows a code", /^\d{6}$/.test(await popup.textContent("#code")), `${await popup.textContent("#code")} | ${await popup.innerText("#fromName")} | ${await popup.innerText("#note")}`);
     await popup.screenshot({ path: path.join(SHOTS, "popup-code.png") });
@@ -396,15 +461,52 @@ const only = (...names) => {
     check("popup explains when the service is not running", (await popup.innerText("#problem")).includes("not running"));
     await popup.screenshot({ path: path.join(SHOTS, "popup-problem.png") });
 
+    // --- The welcome guide and the practice page
+    await set({ address: "http://127.0.0.1:8399", autoFill: true, practiced: false });
+    const welcome = await open(`chrome-extension://${id}/welcome.html`);
+    await welcome.setViewportSize({ width: 900, height: 760 });
+    for (let i = 0; i < 30 && (await welcome.getAttribute("#stepMailbox", "data-state")) !== "done"; i++) await sleep(300);
+    check("welcome: the service and the mailbox are ticked off", (await welcome.getAttribute("#stepService", "data-state")) === "done" && (await welcome.getAttribute("#stepMailbox", "data-state")) === "done" && (await welcome.getAttribute("#stepPractice", "data-state")) === "waiting", (await welcome.innerText(".guide")).split("\n").join(" | "));
+    await welcome.screenshot({ path: path.join(SHOTS, "welcome.png") });
+    const [practice] = await Promise.all([context.waitForEvent("page"), welcome.click("#practiceAction")]);
+    await practice.waitForLoadState();
+    await practice.bringToFront();
+    let typed = "";
+    for (let i = 0; i < 60 && typed.length < 6; i++) {
+      await sleep(300);
+      typed = await practice.evaluate(() => [...document.querySelectorAll(".boxes input")].map((box) => box.value).join(""));
+    }
+    await sleep(800);
+    check("practice page: Mailcode fills in the pretend code and the page says it worked", /^\d{6}$/.test(typed) && (await practice.innerText("#result")).includes("It worked"), (await practice.innerText("#result")).split("\n").join(" | "));
+    await practice.screenshot({ path: path.join(SHOTS, "practice.png") });
+    await practice.close();
+    await welcome.bringToFront();
+    for (let i = 0; i < 30 && !(await welcome.isVisible("#allDone")); i++) await sleep(300);
+    check("welcome: the practice step is ticked and the guide says you are set", (await welcome.getAttribute("#stepPractice", "data-state")) === "done" && (await welcome.isVisible("#allDone")));
+    await welcome.screenshot({ path: path.join(SHOTS, "welcome-done.png") });
+    await welcome.close();
+
+    // --- History
+    await options.bringToFront();
+    await tab("history");
+    await sleep(500);
+    const past = (await options.innerText("#history")).split("\n").join(" | ");
+    check("history lists the sites Mailcode helped with, without the codes", past.includes("localhost") && past.includes("Filled in") && !/640915|111222/.test(past) && !past.includes("practice"), (await options.innerText("#historySummary")) + " || " + past.slice(0, 160));
+    await options.screenshot({ path: path.join(SHOTS, "options-history.png") });
+    await options.click("#clearHistory");
+    await sleep(400);
+    check("history can be cleared", (await options.innerText("#history")).includes("Nothing yet"));
+
     // --- Removing a mailbox takes two clicks (this is last: it empties the demo setup)
     await set({ address: "http://127.0.0.1:8399" });
     await options.bringToFront();
     await options.reload();
     await tab("mailboxes");
     await options.waitForSelector("#mailboxes .pill");
-    await options.click("#mailboxes button");
-    check("settings: the first click on Remove only asks", (await options.innerText("#mailboxes button")) === "Remove?" && (await options.locator("#mailboxes .pill").count()) === 1);
-    await options.click("#mailboxes button");
+    const removeButton = '#mailboxes button[aria-label^="Remove"]';
+    await options.click(removeButton);
+    check("settings: the first click on Remove only asks", (await options.innerText(removeButton)) === "Remove?" && (await options.locator("#mailboxes .pill").count()) === 1);
+    await options.click(removeButton);
     await options.waitForSelector("#mailboxes .empty", { timeout: 10000 }).catch(() => {});
     check("settings: the second click removes the mailbox", (await options.innerText("#mailboxes")).includes("No mailbox yet"), (await options.innerText("#mailboxes")).split("\n").join(" | "));
     await sleep(500);

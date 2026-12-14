@@ -62,6 +62,10 @@ Click **Add mailbox** and choose where your sign-in codes arrive:
 
 That's it. You are done.
 
+A **welcome page** walks you through these last steps with green ticks, and
+ends with a **practice page**: a pretend sign-in with a pretend code, so you
+can watch Mailcode fill one in before you need it for real.
+
 ## How to use it
 
 Just sign in to websites as you always do.
@@ -90,11 +94,21 @@ Click the Mailcode icon, then the settings icon.
 - **Mailboxes:** add a mailbox, or remove one (click Remove twice).
 - **Sign-in pages:** turn automatic filling on or off, change the shortcut.
 - **Trusted senders:** sites that send their codes from another address.
-- **Advanced:** choose whether Mailcode starts with Windows.
+- **History:** which sites Mailcode helped you sign in to. The codes
+  themselves are never saved.
+- **Advanced:** start with Windows, light or dark theme, and whether to be told
+  about new versions.
 
 ### Good to know
 
-- Mailcode starts by itself when you turn on your computer.
+- Mailcode starts by itself when you turn on your computer. A small red
+  Mailcode icon near the clock shows it is running; right-click it for Start,
+  Stop and Settings.
+- If a mailbox stops working (for example its sign-in ran out), the Mailcode
+  icon in the browser gets a **!** mark. Open the settings and click
+  **Sign in again** next to that mailbox.
+- When a newer version is on GitHub, the settings page tells you. Mailcode
+  looks once a day and only fetches the version number; you can turn this off.
 - It only types a code into the website that sent it. If the email comes from
   someone else, it shows the code with a warning and lets you decide.
 - It only looks at emails from the last 10 minutes.
@@ -120,9 +134,13 @@ There are three parts, all on your computer:
 | The service (`receiver/`) | A small program running hidden in the background. It reads your mailboxes, finds emails from the last few minutes that carry a code or a link, and picks it out. |
 | The extension (`extension/`) | Spots the code box on a sign-in page, asks the service for the code for that site, and fills it in. |
 | The helper | Lets the extension find the service and start it again if it is not running, so there is nothing to set up by hand. |
+| The tray icon | The red icon near the clock. Shows whether the service is running, with Start, Stop and Settings. |
 
 Nothing is sent to any server other than your mail provider (to read your own
-mail). The service keeps codes in memory only and stores no email.
+mail), plus one look a day at GitHub for the newest version number if you leave
+that on. The service keeps codes in memory only and stores no email. It
+remembers which mailbox each site's codes arrive in, so while you wait for a
+code it mostly reads just that mailbox.
 
 ### What gets filled in, and when
 

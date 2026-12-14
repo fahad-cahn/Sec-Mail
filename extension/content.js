@@ -85,12 +85,37 @@
   let wordingFound = false;
   // Does the page read like "we emailed you a code"? Looked at no more than
   // every 1.5 seconds, since reading a whole page's text is not free.
+  // A sign-in step is a short page. A long one that happens to use the same
+  // words (an article, a help page, a README about sign-in codes) is not.
+  const SHORT_PAGE = 4000;
   function pageAsksForCode() {
     if (Date.now() - wordingChecked < 1500) return wordingFound;
     wordingChecked = Date.now();
-    const text = `${document.title} ${(document.body?.innerText ?? "").slice(0, 8000)}`;
-    wordingFound = WORDING.test(text);
+    const text = document.body?.innerText ?? "";
+    wordingFound = text.length <= SHORT_PAGE && WORDING.test(`${document.title} ${text}`);
     return wordingFound;
+  }
+
+  // Boxes that are for looking things up or writing, never for a code.
+  const NOT_A_CODE_BOX = /search|find|go to|filter|query|comment|message|chat|address|url|city|company|e-?mail|user|name|phone|tel/i;
+  const searchLike = (el) =>
+    ["combobox", "searchbox"].includes(el.getAttribute("role")) ||
+    el.hasAttribute("aria-autocomplete") ||
+    el.hasAttribute("list") ||
+    Boolean(el.closest('[role="search"], search')) ||
+    NOT_A_CODE_BOX.test(`${labelOf(el)} ${el.autocomplete}`);
+
+  // Is the text right around this box about an emailed code? Looks at the
+  // smallest surrounding block that has some text, not at the whole page.
+  function askedNearby(el) {
+    let block = el.parentElement;
+    let text = "";
+    for (let level = 0; block && level < 6; level++, block = block.parentElement) {
+      const here = block.innerText ?? "";
+      if (here.length > 1500) break;
+      text = here;
+    }
+    return WORDING.test(text);
   }
 
   // Returns { field, boxes } or null. `boxes` is set for a row of one-character inputs.
@@ -112,17 +137,17 @@
         const label = labelOf(el);
         return pattern.test(label) && !UNWANTED.test(label);
       });
-    const field = named(STRONG, inputs) ?? named(WEAK, inputs.filter((el) => el.type !== "password"));
+    const field =
+      named(STRONG, inputs) ??
+      named(WEAK, inputs.filter((el) => el.type !== "password" && !el.closest('[role="search"], search')));
     if (field) return { field };
 
-    // Nothing names the field. On a page that talks about an emailed code,
-    // the one text box the cursor is in, or the only one there is, is it.
+    // Nothing names the field. On a short page that talks about an emailed
+    // code, a plain box with that talk right around it is the field: the one
+    // the cursor is in, or the only one there is.
     if (pageAsksForCode()) {
       const plain = inputs.filter(
-        (el) =>
-          el.type !== "password" &&
-          !/e-?mail|user|name|search|phone|tel/i.test(`${labelOf(el)} ${el.autocomplete}`) &&
-          !UNWANTED.test(labelOf(el)),
+        (el) => el.type !== "password" && !searchLike(el) && !UNWANTED.test(labelOf(el)) && askedNearby(el),
       );
       const focused = plain.find((el) => el === deepActive());
       if (focused) return { field: focused };
@@ -198,7 +223,7 @@
         box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: background .15s;
       }
       #button:hover { background: #b81f33; }
-      #button:active { scale: .94; }
+      #button:active { transform: scale(.94); }
       #button:focus-visible { outline: 2px solid #ff9aa5; outline-offset: 2px; }
       #button[data-state="watching"] svg { animation: pulse 1.4s ease-in-out infinite; }
       #button[data-state="busy"] svg, #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
@@ -367,7 +392,10 @@
         x = rect.right - 32;
       }
     }
-    button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    // Placed with left/top, not a transform: a transform would be scaled along
+    // with the button when it shrinks on a click, and make it jump.
+    button.style.left = `${Math.round(x)}px`;
+    button.style.top = `${Math.round(y)}px`;
     button.style.display = "flex";
   }
 

@@ -53,14 +53,14 @@ class GmailSource:
 
     def _access_token(self) -> str:
         if not self._file.exists():
-            raise SourceError(f"not signed in. Run: python -m mailcode.signin gmail {self.name}")
+            raise SourceError("The sign-in is missing. Sign in again.")
         creds = Credentials.from_authorized_user_file(str(self._file))
         if not creds.valid:
             try:
                 creds.refresh(Request())
             except RefreshError as error:
                 raise SourceError(
-                    f"the sign-in has expired. Run: python -m mailcode.signin gmail {self.name}"
+                    "The sign-in has expired. Sign in again."
                 ) from error
             self._file.write_text(creds.to_json(), encoding="utf-8")
         return creds.token

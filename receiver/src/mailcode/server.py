@@ -30,6 +30,7 @@ from mailcode import config as settings
 from mailcode.accounts import AccountError, SignIns, add_with_password
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder
+from mailcode.practice import page as practice_page
 
 MAX_WAIT = 60
 log = logging.getLogger("mailcode")
@@ -138,6 +139,29 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not_found"})
 
+    def _practice(self) -> None:
+        """The practice sign-in page. It is a page for a person, so it has no token;
+        it is only served to a browser tab opened on this computer, never to a
+        request made from inside some other website."""
+        host = self.headers.get("Host", "")
+        opened_as_a_tab = (
+            host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
+            and not self.headers.get("Origin")
+            and self.headers.get("Sec-Fetch-Dest", "document") == "document"
+            and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
+        )
+        if not opened_as_a_tab:
+            self._send(403, {"error": "forbidden"})
+            return
+        data = practice_page(self.finder.practice(host.split(":")[0]))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _body(self) -> dict:
         try:
             size = min(int(self.headers.get("Content-Length", "0")), 10_000)
@@ -165,6 +189,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
+        if url.path == "/practice":
+            self._practice()
+            return
         if not self._allowed():
             return
         if url.path == "/v1/status":
@@ -175,6 +202,7 @@ class Handler(BaseHTTPRequestHandler):
                     "accounts": self.finder.status(),
                     "kinds": {a["name"]: a["type"] for a in config["accounts"]},
                     "addresses": {a["name"]: a.get("address", "") for a in config["accounts"]},
+                    "hosts": {a["name"]: a.get("host", "") for a in config["accounts"] if a["type"] == "imap"},
                     # Which kinds of mailbox can be added with a click right now.
                     "can_add": {
                         "gmail": bool(config.get("google_credentials_file")),

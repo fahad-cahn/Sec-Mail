@@ -29,9 +29,8 @@ class OutlookSource:
         self._lock = threading.Lock()
 
     def _access_token(self) -> str:
-        hint = f"Run: python -m mailcode.signin outlook {self.name}"
         if not self._client_id or not self._file.exists():
-            raise SourceError(f"not signed in. {hint}")
+            raise SourceError("The sign-in is missing. Sign in again.")
         cache = msal.SerializableTokenCache()
         cache.deserialize(self._file.read_text(encoding="utf-8"))
         app = msal.PublicClientApplication(self._client_id, authority=AUTHORITY, token_cache=cache)
@@ -40,7 +39,7 @@ class OutlookSource:
         if cache.has_state_changed:
             self._file.write_text(cache.serialize(), encoding="utf-8")
         if not result or "access_token" not in result:
-            raise SourceError(f"the sign-in has expired. {hint}")
+            raise SourceError("The sign-in has expired. Sign in again.")
         return result["access_token"]
 
     def recent(self, since: float) -> list[Message]:

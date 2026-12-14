@@ -8,6 +8,8 @@ import {
   linkHost,
   markUsed,
   problemsText,
+  record,
+  senderDomain,
   siteOf,
   startService,
   updateIfChanged,
@@ -143,6 +145,9 @@ async function load(skipUsed) {
     }
     tick();
     await markUsed(result.key);
+    if (result.account !== "practice") {
+      await record({ site, sender: senderDomain(result), kind: result.code ? "code" : "link", how: "popup" });
+    }
   } catch (error) {
     fail(error.message.split(". ")[0], error.message.split(". ").slice(1).join(". "));
   } finally {
@@ -187,6 +192,16 @@ async function showRecent() {
           button.textContent = item.link_kind === "verify" ? "Verify" : "Open";
           button.title = `Opens ${linkHost(item.link)}`;
           button.addEventListener("click", () => chrome.tabs.create({ url: item.link }));
+          // For opening it somewhere else, such as another browser.
+          const copyLink = document.createElement("button");
+          copyLink.className = "recent-code link";
+          copyLink.textContent = "Copy link";
+          copyLink.addEventListener("click", async () => {
+            if (await copy(item.link, "Link copied")) copyLink.textContent = "Copied";
+            setTimeout(() => (copyLink.textContent = "Copy link"), 1400);
+          });
+          row.append(badge, who, copyLink, button);
+          return row;
         }
         row.append(badge, who, button);
         return row;
@@ -211,6 +226,10 @@ async function showStatus() {
           : `${working.length} mailboxes connected`
         : `${working.length} of ${accounts.length} mailboxes connected`;
     $("service").className = allFine ? "state good" : "state caution";
+    // A mailbox needs signing in to again: one click takes you to where that is done.
+    $("service").title = allFine ? "" : "Click to fix this in the settings";
+    $("service").style.cursor = allFine ? "" : "pointer";
+    $("service").onclick = allFine ? null : () => chrome.tabs.create({ url: chrome.runtime.getURL("options.html#mailboxes") });
   } catch {
     $("service").textContent = (await getSettings()).paused ? "Mailcode is stopped" : "Service not running";
     $("service").className = "state caution";

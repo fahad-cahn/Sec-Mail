@@ -2,8 +2,14 @@ import {
   DEFAULT_ADDRESS,
   addMailbox,
   addMailboxWithPassword,
+  checkForUpdate,
+  checkProblems,
+  clearHistory,
+  DOWNLOAD_PAGE,
+  getHistory,
   getSettings,
   getStatus,
+  newerVersion,
   helper,
   removeMailbox,
   setAutostart,
@@ -38,10 +44,11 @@ function toast(text) {
 
 // ---- The sections, one at a time ---------------------------------------------
 
-const TABS = ["overview", "mailboxes", "pages", "trusted", "advanced"];
+const TABS = ["overview", "mailboxes", "pages", "trusted", "history", "advanced"];
 function showTab(name) {
   const tab = TABS.includes(name) ? name : "overview";
   for (const each of TABS) $(`tab-${each}`).hidden = each !== tab;
+  if (tab === "history") showHistory();
   for (const link of document.querySelectorAll(".nav a")) {
     const current = link.dataset.tab === tab;
     link.classList.toggle("current", current);
@@ -133,6 +140,22 @@ function showMailboxes(status) {
       const kind = KINDS[status.kinds?.[name]] ?? "Mailbox";
       words.append(element("strong", "", address), element("span", "muted", state === "ok" ? kind : `${kind} · ${state}`));
       const pill = element("span", state === "ok" ? "pill good" : "pill caution", state === "ok" ? "Connected" : "Needs attention");
+      // A mailbox whose sign-in ran out is fixed from here with one click.
+      const again = element("button", "primary quiet", "Sign in again");
+      again.hidden = state === "ok" || !["gmail", "outlook", "imap"].includes(status.kinds?.[name]);
+      again.addEventListener("click", () => {
+        const kindOfBox = status.kinds?.[name];
+        if (kindOfBox === "imap") {
+          const host = status.hosts?.[name] ?? "";
+          $("addDialog").showModal();
+          showPasswordForm(host !== "imap.gmail.com");
+          $("passwordAddress").value = address;
+          $("passwordHost").value = host;
+          $("passwordValue").focus();
+        } else {
+          signIn(kindOfBox);
+        }
+      });
       const remove = confirmButton("Remove", async () => {
         try {
           await removeMailbox(name);
@@ -143,7 +166,7 @@ function showMailboxes(status) {
         check();
       });
       remove.setAttribute("aria-label", `Remove ${address}`);
-      row.append(avatarFor(address), words, pill, remove);
+      row.append(avatarFor(address), words, pill, again, remove);
       return row;
     }),
   );
@@ -176,6 +199,7 @@ async function check() {
         : `${working} of ${count} mailboxes connected.`;
     showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
     showMailboxes(status);
+    checkProblems(); // keep the mark on the toolbar icon in step with what is shown here
     $("signingIn").hidden = !status.signin?.running;
     $("formMessage").textContent = "";
     return status;
@@ -373,9 +397,88 @@ window.addEventListener("focus", () => {
   if (!$("addDialog").open) check();
 });
 
+// ---- History ---------------------------------------------------------------------
+
+const HOW = { filled: "Filled in", shown: "Shown", offered: "Link offered", popup: "Opened in the popup" };
+
+function whenText(time) {
+  const date = new Date(time);
+  const today = new Date().toDateString() === date.toDateString();
+  const clock = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return today ? `Today, ${clock}` : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${clock}`;
+}
+
+async function showHistory() {
+  const entries = (await getHistory()).slice().reverse();
+  const month = entries.filter((entry) => Date.now() - entry.when < 30 * 24 * 3600 * 1000);
+  const filled = month.filter((entry) => entry.how === "filled").length;
+  $("historySummary").textContent = entries.length
+    ? `In the last 30 days Mailcode helped ${month.length} ${month.length === 1 ? "time" : "times"} and typed in ${filled} ${filled === 1 ? "code" : "codes"}.`
+    : "";
+  $("clearHistory").hidden = !entries.length;
+  if (!entries.length) {
+    $("history").replaceChildren(emptyRow("Nothing yet", "The sites Mailcode helps you sign in to will be listed here."));
+    return;
+  }
+  $("history").replaceChildren(
+    ...entries.slice(0, 100).map((entry) => {
+      const row = element("li");
+      const site = entry.site || "A page";
+      const words = element("div", "setting");
+      words.append(
+        element("strong", "", site),
+        element("span", "muted", entry.sender ? `${entry.kind === "link" ? "Link" : "Code"} from ${entry.sender}` : entry.kind === "link" ? "Link" : "Code"),
+      );
+      const how = element("span", entry.how === "filled" ? "pill good" : "pill plain", HOW[entry.how] ?? entry.how);
+      row.append(avatarFor(site), words, how, element("span", "when", whenText(entry.when)));
+      return row;
+    }),
+  );
+}
+$("clearHistory").addEventListener("click", async () => {
+  await clearHistory();
+  toast("History cleared");
+  showHistory();
+});
+chrome.storage.onChanged.addListener((changes) => changes.history && !$("tab-history").hidden && showHistory());
+
+// ---- Appearance and updates --------------------------------------------------------
+
+async function showTheme() {
+  const { theme } = await chrome.storage.local.get({ theme: "system" });
+  for (const button of document.querySelectorAll("#theme button")) {
+    button.setAttribute("aria-checked", String(button.dataset.themeChoice === theme));
+  }
+}
+for (const button of document.querySelectorAll("#theme button")) {
+  button.addEventListener("click", async () => {
+    await chrome.storage.local.set({ theme: button.dataset.themeChoice });
+    showTheme();
+  });
+}
+
+async function showUpdate() {
+  const version = await newerVersion();
+  $("updateBanner").hidden = !version;
+  $("updateBanner").href = DOWNLOAD_PAGE;
+  $("updateTitle").textContent = version ? `Mailcode ${version} is available` : "";
+}
+$("updateCheck").addEventListener("change", async () => {
+  await chrome.storage.local.set({ updateCheck: $("updateCheck").checked });
+  toast("Saved");
+  if ($("updateCheck").checked) await checkForUpdate({ force: true });
+  else await chrome.storage.local.set({ latestVersion: "" });
+  showUpdate();
+});
+chrome.storage.onChanged.addListener((changes) => changes.latestVersion && showUpdate());
+
 // ---- Start -------------------------------------------------------------------------
 
 const settings = await getSettings();
+$("updateCheck").checked = (await chrome.storage.local.get({ updateCheck: true })).updateCheck;
+showTheme();
+showUpdate();
+checkForUpdate().then(showUpdate);
 $("pageButton").checked = settings.pageButton;
 $("autoFill").checked = settings.autoFill;
 $("tileAuto").textContent = settings.autoFill ? "On" : "Off";
@@ -384,4 +487,6 @@ showTab(location.hash.slice(1));
 showState("checking", "Checking…", "");
 showTrusted();
 showShortcut();
-check();
+await check();
+// Arriving from the welcome guide's "Add mailbox": open the chooser straight away.
+if (new URLSearchParams(location.search).has("add")) $("addMailbox").click();

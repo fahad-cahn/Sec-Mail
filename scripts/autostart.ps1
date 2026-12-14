@@ -1,6 +1,6 @@
 <#
-Makes the Mailcode service start hidden every time you log in to Windows,
-and starts it right now. The installer and the extension's settings page use
+Makes Mailcode start every time you log in to Windows (its icon near the
+clock, which starts the hidden service), and starts it right now. The installer and the extension's settings page use
 this; you rarely need to run it yourself.
 
     powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1            # turn on, and (re)start the service
@@ -17,9 +17,9 @@ $python   = Join-Path $receiver '.venv\Scripts\pythonw.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Mailcode.lnk'
 
 function Stop-Mailcode {
-    # Only a Mailcode service started from this project's own Python is touched.
+    # Only Mailcode's own service and tray icon, started from this project's Python, are touched.
     Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" |
-        Where-Object { $_.CommandLine -like "*$receiver*" -and $_.CommandLine -like '*mailcode.server*' } |
+        Where-Object { $_.CommandLine -like "*$receiver*" -and ($_.CommandLine -like '*mailcode.server*' -or $_.CommandLine -like '*mailcode.tray*') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
@@ -36,7 +36,7 @@ if (-not (Test-Path $python)) {
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath       = $python
-$link.Arguments        = '-m mailcode.server'
+$link.Arguments        = '-m mailcode.tray'
 $link.WorkingDirectory = $receiver
 $link.Description      = 'Mailcode: finds emailed sign-in codes'
 $link.Save()
@@ -44,6 +44,6 @@ $link.Save()
 if (-not $ShortcutOnly) {
     Stop-Mailcode
     Start-Sleep -Milliseconds 500
-    Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.server' -WorkingDirectory $receiver
+    Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.tray' -WorkingDirectory $receiver
 }
 'Mailcode now starts hidden with Windows.'

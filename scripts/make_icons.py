@@ -1,4 +1,6 @@
-"""Draw the extension's icons (a red tile with three white code dots) without any extra library.
+"""Draw Mailcode's icons (a red tile with three white code dots) without any extra library.
+
+Writes the extension's PNG icons and the .ico file the tray icon uses.
 
 Run:  python scripts/make_icons.py
 """
@@ -7,7 +9,9 @@ import struct
 import zlib
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "extension" / "icons"
+ROOT = Path(__file__).resolve().parents[1]
+PNG_DIR = ROOT / "extension" / "icons"
+ICO_FILE = ROOT / "receiver" / "src" / "mailcode" / "mailcode.ico"
 TILE = (215, 38, 61)  # the brand red
 WHITE = (255, 255, 255)
 
@@ -22,7 +26,8 @@ def coverage(inside, x: int, y: int, samples: int = 4) -> float:
     return hits / samples**2
 
 
-def icon(size: int) -> bytes:
+def pixels(size: int) -> list[list[tuple[int, int, int, int]]]:
+    """The icon as rows of (red, green, blue, alpha), top row first."""
     radius = size * 0.22
 
     def tile(px, py):
@@ -36,14 +41,24 @@ def icon(size: int) -> bytes:
     def dots(px, py):
         return any((px - cx) ** 2 + (py - cy) ** 2 <= dot**2 for cx, cy in centres)
 
-    rows = bytearray()
+    rows = []
     for y in range(size):
-        rows.append(0)
+        row = []
         for x in range(size):
             alpha = coverage(tile, x, y)
             white = coverage(dots, x, y)
-            rgb = [round(b + (w - b) * white) for b, w in zip(TILE, WHITE)]
-            rows += bytes(rgb + [round(alpha * 255)])
+            red, green, blue = (round(t + (w - t) * white) for t, w in zip(TILE, WHITE))
+            row.append((red, green, blue, round(alpha * 255)))
+        rows.append(row)
+    return rows
+
+
+def png(size: int) -> bytes:
+    raw = bytearray()
+    for row in pixels(size):
+        raw.append(0)
+        for pixel in row:
+            raw += bytes(pixel)
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data
@@ -53,13 +68,33 @@ def icon(size: int) -> bytes:
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
         + chunk(b"IEND", b"")
     )
 
 
+def ico(sizes: tuple[int, ...]) -> bytes:
+    """A Windows icon file holding one picture per size, in the plain format every Windows reads."""
+    images = []
+    for size in sizes:
+        rows = pixels(size)
+        colour = b"".join(bytes((b, g, r, a)) for row in reversed(rows) for (r, g, b, a) in row)
+        mask = bytes(((size + 31) // 32) * 4) * size  # all zero: transparency comes from the alpha values
+        header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(colour) + len(mask), 0, 0, 0, 0)
+        images.append(header + colour + mask)
+
+    out = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = 6 + 16 * len(sizes)
+    for size, image in zip(sizes, images):
+        out += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(image), offset)
+        offset += len(image)
+    return out + b"".join(images)
+
+
 if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
     for size in (16, 48, 128):
-        (OUT / f"{size}.png").write_bytes(icon(size))
-        print(f"wrote {OUT / f'{size}.png'}")
+        (PNG_DIR / f"{size}.png").write_bytes(png(size))
+        print(f"wrote {PNG_DIR / f'{size}.png'}")
+    ICO_FILE.write_bytes(ico((16, 24, 32, 48)))
+    print(f"wrote {ICO_FILE}")

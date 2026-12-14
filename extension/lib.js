@@ -248,3 +248,82 @@ export async function copyInBackground(text) {
     await chrome.offscreen.closeDocument().catch(() => {});
   }
 }
+
+// ---- History ------------------------------------------------------------------
+// What Mailcode did and for which site, kept in this browser only. The code
+// itself is never written down.
+
+export async function record(entry) {
+  const { history } = await chrome.storage.local.get({ history: [] });
+  history.push({ when: Date.now(), ...entry });
+  await chrome.storage.local.set({ history: history.slice(-200) });
+}
+
+export const getHistory = async () => (await chrome.storage.local.get({ history: [] })).history;
+export const clearHistory = () => chrome.storage.local.set({ history: [] });
+
+// ---- Noticing problems ----------------------------------------------------------
+// A mailbox whose sign-in ran out stops delivering codes without a word. This
+// looks now and then, remembers which mailboxes need attention, and puts a
+// mark on the toolbar icon until they are fixed.
+
+export async function showBadge() {
+  const { problems } = await chrome.storage.local.get({ problems: [] });
+  await chrome.action.setBadgeBackgroundColor({ color: "#b45309" });
+  await chrome.action.setBadgeText({ text: problems.length ? "!" : "" });
+  await chrome.action.setTitle({
+    title: problems.length
+      ? `Mailcode: ${problems.join(", ")} ${problems.length === 1 ? "needs" : "need"} you to sign in again`
+      : "Mailcode: get the emailed code",
+  });
+}
+
+export async function checkProblems() {
+  const settings = await getSettings();
+  if (!settings.token || settings.paused) return;
+  try {
+    const status = await getStatus();
+    const problems = Object.entries(status.accounts)
+      .filter(([, state]) => state !== "ok")
+      .map(([name]) => status.addresses?.[name] || name);
+    await chrome.storage.local.set({ problems });
+  } catch {
+    // Not running is shown elsewhere; it is not a mailbox problem.
+  }
+  await showBadge();
+}
+
+// ---- A newer version on GitHub ------------------------------------------------------
+// Looked up once a day at most, and only the version number is fetched.
+
+const LATEST = "https://raw.githubusercontent.com/fahad-cahn/mailcode/main/extension/manifest.json";
+export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/mailcode#download-and-install";
+
+export function isNewer(candidate, current) {
+  const a = String(candidate).split(".").map(Number);
+  const b = String(current).split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+
+export async function checkForUpdate({ force = false } = {}) {
+  const saved = await chrome.storage.local.get({ updateCheck: true, updateCheckedAt: 0, updateUrl: LATEST });
+  if (!saved.updateCheck || (!force && Date.now() - saved.updateCheckedAt < 24 * 3600 * 1000)) return;
+  await chrome.storage.local.set({ updateCheckedAt: Date.now() });
+  try {
+    const response = await fetch(saved.updateUrl, { cache: "no-store" });
+    if (!response.ok) return;
+    const latest = (await response.json()).version;
+    await chrome.storage.local.set({ latestVersion: latest || "" });
+  } catch {
+    // No network, or nothing published there: try again tomorrow.
+  }
+}
+
+// The newer version's number, or "" when this one is current.
+export async function newerVersion() {
+  const { latestVersion } = await chrome.storage.local.get({ latestVersion: "" });
+  return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : "";
+}

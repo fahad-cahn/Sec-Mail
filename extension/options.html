@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mailcode settings</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body class="app">
@@ -31,6 +32,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.500 7-4.500 7-9V6z" /><path d="m9 12 2 2 4-4" /></svg>
           Trusted senders
         </a>
+        <a href="#history" data-tab="history">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          History
+        </a>
         <a href="#advanced" data-tab="advanced">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></svg>
           Advanced
@@ -49,6 +54,11 @@
           <h1>Overview</h1>
           <p class="muted">Mailcode fills in the codes that sites email you, so you never open your inbox to sign in.</p>
         </header>
+
+        <a id="updateBanner" class="banner" target="_blank" rel="noreferrer" hidden>
+          <strong id="updateTitle"></strong>
+          <span class="muted">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
+        </a>
 
         <div id="statusCard" class="status" aria-live="polite">
           <span class="beacon" aria-hidden="true"></span>
@@ -175,6 +185,22 @@
         <ul id="trusted" class="rows"></ul>
       </section>
 
+      <!-- What Mailcode did -->
+      <section class="tab" id="tab-history" hidden>
+        <header class="tab-head with-action">
+          <div>
+            <h1>History</h1>
+            <p class="muted">
+              Which sites Mailcode helped you sign in to. It is kept in this browser only, and the
+              codes themselves are never saved.
+            </p>
+          </div>
+          <button id="clearHistory" class="quiet">Clear history</button>
+        </header>
+        <p class="muted" id="historySummary"></p>
+        <ul id="history" class="rows"></ul>
+      </section>
+
       <!-- The service on this computer -->
       <section class="tab" id="tab-advanced" hidden>
         <header class="tab-head">
@@ -196,6 +222,30 @@
             </div>
           </li>
         </ul>
+
+        <div class="group">
+          <h2 class="group-title">Appearance and updates</h2>
+          <ul class="rows">
+            <li>
+              <div class="setting">
+                <strong>Theme</strong>
+                <span class="muted">How the Mailcode popup and these settings look.</span>
+              </div>
+              <div class="segments" id="theme" role="radiogroup" aria-label="Theme">
+                <button type="button" role="radio" data-theme-choice="system">System</button>
+                <button type="button" role="radio" data-theme-choice="light">Light</button>
+                <button type="button" role="radio" data-theme-choice="dark">Dark</button>
+              </div>
+            </li>
+            <li>
+              <label class="setting" for="updateCheck">
+                <strong>Tell me about new versions</strong>
+                <span class="muted">Looks at Mailcode's GitHub page once a day. Only the version number is fetched.</span>
+              </label>
+              <input type="checkbox" id="updateCheck" class="toggle" />
+            </li>
+          </ul>
+        </div>
 
         <div class="group">
           <h2 class="group-title">Connect by hand</h2>

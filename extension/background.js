@@ -16,6 +16,8 @@
 import {
   FRESH_SECONDS,
   ageText,
+  checkForUpdate,
+  checkProblems,
   copyInBackground,
   fetchCode,
   isTrusted,
@@ -26,11 +28,32 @@ import {
   senderText,
   siteOf,
   pair,
+  record,
+  showBadge,
   trustSender,
   updateIfChanged,
 } from "./lib.js";
 
-async function resolve(tab, { auto, watching = 0, skip = [] }) {
+// What the page is given, plus a note of it: the practice run is ticked off,
+// and everything else goes into the history (never the code itself).
+async function resolve(tab, options) {
+  const delivery = await decide(tab, options);
+  if (["code", "show", "link"].includes(delivery.kind)) {
+    if (delivery.account === "practice") {
+      if (delivery.kind === "code") await chrome.storage.local.set({ practiced: true });
+    } else {
+      await record({
+        site: siteOf(tab.url ?? ""),
+        sender: delivery.sender,
+        kind: delivery.kind === "link" ? "link" : "code",
+        how: delivery.kind === "code" ? "filled" : delivery.kind === "show" ? "shown" : "offered",
+      });
+    }
+  }
+  return delivery;
+}
+
+async function decide(tab, { auto, watching = 0, skip = [] }) {
   const site = siteOf(tab.url ?? "");
   let result;
   try {
@@ -46,7 +69,7 @@ async function resolve(tab, { auto, watching = 0, skip = [] }) {
     // The page reports back once it has shown the code ("mailcode-used"); only
     // then is the email passed over next time. A page that was closed while
     // waiting must not use a code up.
-    const shown = { code: result.code, key: result.key, sender: senderDomain(result), text: from };
+    const shown = { code: result.code, key: result.key, account: result.account, sender: senderDomain(result), text: from };
     if (auto) {
       // Unasked, the clipboard is left alone and only a fresh code counts.
       if (result.age_seconds > FRESH_SECONDS) return { kind: "silent", skip: result.key };
@@ -69,6 +92,8 @@ async function resolve(tab, { auto, watching = 0, skip = [] }) {
     return {
       kind: "link",
       key: result.key,
+      account: result.account,
+      sender: senderDomain(result),
       host,
       verify: result.link_kind === "verify",
       trusted: await isTrusted(site, result),
@@ -93,7 +118,7 @@ async function toPage(tabId, message) {
 async function flashBadge(text, color) {
   await chrome.action.setBadgeBackgroundColor({ color });
   await chrome.action.setBadgeText({ text });
-  setTimeout(() => chrome.action.setBadgeText({ text: "" }), 8000);
+  setTimeout(showBadge, 8000); // back to showing whether a mailbox needs attention
 }
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
@@ -184,7 +209,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === "install") chrome.runtime.openOptionsPage();
+  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   // Tabs that were already open have no content script (or a dead one from
   // the version before): put the current one in, so nobody has to reload pages.
   for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
@@ -199,4 +224,15 @@ chrome.storage.local.get({ token: "" }).then(({ token }) => token || pair());
 chrome.runtime.onStartup.addListener(updateIfChanged);
 // `alarms` is missing only while a version from before it was added is still loaded.
 chrome.alarms?.create("mailcode-update", { periodInMinutes: 1 });
-chrome.alarms?.onAlarm.addListener((alarm) => alarm.name === "mailcode-update" && updateIfChanged());
+chrome.alarms?.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== "mailcode-update") return;
+  if (await updateIfChanged()) return;
+  // Every five minutes: does a mailbox need signing in to again? Once a day: is there a newer version?
+  const { ticks = 0 } = await chrome.storage.session.get("ticks");
+  await chrome.storage.session.set({ ticks: ticks + 1 });
+  if (ticks % 5 === 0) {
+    await checkProblems();
+    await checkForUpdate();
+  }
+});
+showBadge();
