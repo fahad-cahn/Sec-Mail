@@ -46,7 +46,7 @@ need `gmail NAME` or `outlook NAME`.
 Make the service start hidden every time you log in to Windows (this also starts it now):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ..\scriptsutostart.ps1
+powershell -ExecutionPolicy Bypass -File ..\scripts\autostart.ps1
 ```
 
 Add `-Remove` to turn that off again. To run it in a visible window instead, use
