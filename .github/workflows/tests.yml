@@ -29,11 +29,13 @@ jobs:
   mac:
     name: Install, use and remove (Mac)
     runs-on: macos-latest
-    env:
-      MAILCODE_TEST_SHOTS: ${{ runner.temp }}/shots
-      MAILCODE_TEST_MAIL: ${{ runner.temp }}/mail
     steps:
       - uses: actions/checkout@v4
+
+      - name: Choose where the test's pictures and sample emails go
+        run: |
+          echo "MAILCODE_TEST_SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
+          echo "MAILCODE_TEST_MAIL=$RUNNER_TEMP/mail" >> "$GITHUB_ENV"
 
       - name: Install Mailcode the way a person would
         run: bash Install.command --no-browser
