@@ -12,6 +12,11 @@ _TWO_PART_ENDINGS = {
     "co.in", "com.br", "com.mx", "com.tr", "com.pk", "net.pk", "org.pk", "com.sg", "co.za",
 }
 
+_GENERIC_SECOND_LEVEL = {
+    "co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "gouv", "mil", "nic",
+    "ltd", "plc", "sch",
+}
+
 # Companies that send from a different domain than the one you sign in on.
 _SAME_COMPANY = [
     {"microsoft.com", "live.com", "outlook.com", "microsoftonline.com", "office.com", "hotmail.com"},
@@ -32,7 +37,13 @@ def main_domain(host: str) -> str:
     labels = host.lower().strip(".").split(".")
     if len(labels) <= 2:
         return ".".join(labels)
-    keep = 3 if ".".join(labels[-2:]) in _TWO_PART_ENDINGS else 2
+    # Country endings in two parts (co.kr, com.hk, gov.au, ...): the list above
+    # names the common ones, and any "<generic word>.<country>" is treated the
+    # same, so bank.co.kr and evil.co.kr never count as one site.
+    two_part = ".".join(labels[-2:]) in _TWO_PART_ENDINGS or (
+        len(labels[-1]) == 2 and labels[-2] in _GENERIC_SECOND_LEVEL
+    )
+    keep = 3 if two_part else 2
     return ".".join(labels[-keep:])
 
 

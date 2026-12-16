@@ -131,7 +131,10 @@ def answer(message: dict) -> dict:
 
         firefox.remember_origin(message["origin"])  # a Firefox saying where its copy of the extension lives
     if command == "start":
-        _start(config["port"])
+        # Stopped on purpose (tray, menu bar or settings): only a Start the
+        # user pressed brings it back, not a page that happens to want a code.
+        if message.get("byUser", True) or not (settings.DATA_DIR / "stopped").exists():
+            _start(config["port"])
     elif command == "stop":
         _stop(config)
     elif command == "autostart":

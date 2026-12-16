@@ -15,7 +15,7 @@ from mailcode import config as settings
 from mailcode.protect import load_secret, save_secret
 
 log = logging.getLogger("mailcode")
-SIGN_IN_SECONDS = 300  # an abandoned sign-in gives up after this long
+SIGN_IN_SECONDS = 180  # an abandoned sign-in gives up after this long
 
 
 class AccountError(Exception):
@@ -87,7 +87,12 @@ def add(kind: str, config: dict, name: str | None = None) -> dict:
     except AccountError:
         raise
     except Exception as error:  # a closed browser tab, a timeout, no network
-        log.exception("Sign-in to %s failed", kind)
+        # Google's library reports a sign-in nobody finished in time as an
+        # AttributeError; that is an ordinary outcome, not a crash worth a trace.
+        if isinstance(error, (AttributeError, TimeoutError)):
+            log.info("Sign-in to %s was not finished in time", kind)
+        else:
+            log.exception("Sign-in to %s failed", kind)
         raise AccountError("The sign-in was not finished. Try again.") from error
 
     address = address.lower()
@@ -133,7 +138,9 @@ def add_with_password(config: dict, address: str, password: str, host: str = "")
     existing = next((a for a in config["accounts"] if a["type"] == "imap" and a.get("address") == address), None)
     name = existing["name"] if existing else _name_for(address, {a["name"] for a in config["accounts"]})
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    settings.token_file("imap", name).write_text(json.dumps({"password": protect(password)}), encoding="utf-8")
+    from mailcode.files import write_safely
+
+    write_safely(settings.token_file("imap", name), json.dumps({"password": protect(password)}))
     entry = {"name": name, "type": "imap", "address": address, "host": host}
     config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
     settings.save(config)
@@ -173,13 +180,19 @@ class SignIns:
         self._config = config
         self._on_change = on_change  # called after the account list changed
         self._lock = threading.Lock()
+        self._started = 0.0
         self.state = {"running": False, "kind": None, "error": None, "added": None}
 
     def start(self, kind: str) -> None:
         with self._lock:
             if self.state["running"]:
-                raise AccountError("A sign-in is already open in your browser. Finish or close it first.")
+                left = max(10, int(self._started + SIGN_IN_SECONDS - time.time()))
+                raise AccountError(
+                    "A sign-in is already open in your browser. Finish it there, or try again in "
+                    f"{left // 60} min {left % 60} s if you closed it."
+                )
             self.state = {"running": True, "kind": kind, "error": None, "added": None}
+            self._started = time.time()
         threading.Thread(target=self._run, args=(kind,), daemon=True).start()
 
     def _run(self, kind: str) -> None:

@@ -16,6 +16,14 @@
 
 cd "$(dirname "$0")" || exit 1
 ROOT="$(pwd -P)"
+# macOS guards Downloads, Desktop and Documents: a program started at login
+# may be refused there, and then Mailcode would not start. Say so up front.
+case "$ROOT" in
+  "$HOME/Downloads"*|"$HOME/Desktop"*|"$HOME/Documents"*)
+    echo "Mailcode is in a folder macOS protects ($ROOT)."
+    echo "Move the Mailcode folder to your home folder (for example $HOME/Mailcode) and run Install.command from there."
+    exit 1 ;;
+esac
 RECEIVER="$ROOT/receiver"
 EXTENSION="$ROOT/extension"
 VENV_PYTHON="$RECEIVER/.venv/bin/python"

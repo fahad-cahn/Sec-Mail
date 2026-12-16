@@ -33,6 +33,10 @@ const PAGES = {
     <input id="one" aria-label="Go to file" placeholder="Go to file" style="font-size:16px;padding:6px">
     <h1>A project page</h1><p>The site says "we sent a code to your email", and the verification code is typed in for you.</p>
     ${"<p>This is a long page about a project. It explains many things at length and is not a sign-in step at all.</p>".repeat(60)}</body>`,
+  // A password manager's card item, like Vaultwarden's: its label is not linked to the box.
+  "/card": shell(`<div><div><span>Cardholder name</span><input></div><div><span>Number</span><input></div><div><span>Expiration year</span><input></div><div><span>Security code (CVV)</span><input id="one" style="font-size:18px;padding:8px"></div></div>`),
+  // A shop checkout whose card box says "security code" and is linked to its label.
+  "/checkout": shell(`<p>Enter the verification code if your bank asks for one.</p><form><label>Card number <input autocomplete="cc-number"></label><label>Security code <input id="one" name="securityCode"></label></form>`),
   "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
   "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
     <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
@@ -361,7 +365,7 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
-    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"]]) {
+    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"]]) {
       await fresh();
       only("site.eml");
       page = await open("http://localhost:8765" + route);

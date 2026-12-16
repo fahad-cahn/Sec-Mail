@@ -77,6 +77,15 @@ function Find-Python {
 }
 
 $venvPython = Join-Path $receiver '.venv\Scripts\python.exe'
+if (Test-Path $venvPython) {
+    # The environment still points at the Python it was made from; if that
+    # Python was uninstalled since, build the environment again.
+    & $venvPython -c 1 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Mailcode''s Python environment is broken (its Python was removed). Building it again.'
+        Remove-Item -Recurse -Force (Join-Path $receiver '.venv')
+    }
+}
 if (-not (Test-Path $venvPython)) {
     $python = Find-Python
     if (-not $python) {
@@ -112,7 +121,10 @@ $id   = -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](
 
 New-Item -ItemType Directory -Force $native | Out-Null
 $wrapper = Join-Path $native 'host.cmd'
-Set-Content -Path $wrapper -Encoding ASCII -Value "@echo off`r`n`"$venvPython`" -m mailcode.host"
+# The wrapper finds Python next to itself, so a folder name with accents or a
+# percent sign (which a batch file cannot hold) still works.
+$relativeHost = "@echo off`r`n`"%~dp0..\..\.venv\Scripts\python.exe`" -m mailcode.host"
+Set-Content -Path $wrapper -Encoding ASCII -Value $relativeHost
 $manifest = Join-Path $native "$hostName.json"
 @{
     name            = $hostName
@@ -134,7 +146,7 @@ foreach ($key in $browsers) {
 & $venvPython -m mailcode.firefox | Out-Null
 $firefoxExtension = Join-Path $root 'extension-firefox'
 $firefoxWrapper   = Join-Path $native 'host.bat'
-Set-Content -Path $firefoxWrapper -Encoding ASCII -Value "@echo off`r`n`"$venvPython`" -m mailcode.host"
+Set-Content -Path $firefoxWrapper -Encoding ASCII -Value $relativeHost
 $firefoxManifest  = Join-Path $native "$hostName.firefox.json"
 $firefoxText = @{
     name               = $hostName
@@ -145,6 +157,9 @@ $firefoxText = @{
 } | ConvertTo-Json
 [IO.File]::WriteAllText($firefoxManifest, $firefoxText)
 foreach ($key in $firefoxes) {
+    # Mozilla's own place always (Firefox, Zen and LibreWolf all read it); the
+    # others only for a browser that is really installed.
+    if ($key -notlike '*\Mozilla\*' -and -not (Test-Path (Split-Path $key))) { continue }
     $entry = Join-Path $key $hostName
     New-Item -Path $entry -Force | Out-Null
     Set-Item -Path $entry -Value $firefoxManifest

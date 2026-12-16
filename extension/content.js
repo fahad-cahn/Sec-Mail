@@ -38,7 +38,7 @@
   // Names that might mean it.
   const WEAK = /code|\bpin\b|token/i;
   const UNWANTED =
-    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt/i;
+    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt|cvc|cvv|csc|card|cc.?(num|exp|sec)|password|passwort|kennwort/i;
 
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
@@ -49,6 +49,8 @@
     ["text", "tel", "number", "password", ""].includes(el.type) &&
     !el.disabled &&
     !el.readOnly &&
+    // Card details and real passwords are never code fields, whatever they are called.
+    !/^cc-|current-password|new-password/.test(el.autocomplete || "") &&
     visible(el);
   const labelOf = (el) =>
     [el.name, el.id, el.placeholder, el.getAttribute("aria-label"), el.labels?.[0]?.textContent]
@@ -109,6 +111,32 @@
     Boolean(el.closest('[role="search"], search')) ||
     NOT_A_CODE_BOX.test(`${labelOf(el)} ${el.autocomplete}`);
 
+  // The words right next to a box, for labels that are not linked to it
+  // (<span>Security code (CVV)</span><input>): the smallest block around it
+  // that has a little text.
+  function nearbyWords(el) {
+    for (let block = el.parentElement, level = 0; block && level < 4; block = block.parentElement, level++) {
+      const here = (block.innerText ?? "").trim();
+      if (here) return here.length > 200 ? "" : here;
+    }
+    return "";
+  }
+  // A card form (a shop's checkout, or a password manager's card item): its
+  // "Security code" is the card's CVV, never an emailed code.
+  const CARD_WORDS = /card.?number|cardholder|name on card|expir|exp\.? date|valid thru|kartennummer|karteninhaber|ablaufdatum|g[üu]ltig bis/i;
+  function inCardForm(el) {
+    if (/^cc-/.test(el.autocomplete || "")) return true;
+    let block = el.form ?? el.parentElement;
+    for (let level = 0; block && level < 8 && !el.form; level++) {
+      if ((block.innerText ?? "").length > 3000) break;
+      block = block.parentElement;
+    }
+    const scope = el.form ?? block ?? document.body;
+    return CARD_WORDS.test((scope.innerText ?? "").slice(0, 5000)) ||
+      Boolean(scope.querySelector?.('input[autocomplete^="cc-"]'));
+  }
+  const notACodeField = (el) => UNWANTED.test(labelOf(el)) || /\b(cvc|cvv|csc|cid)\b|card/i.test(nearbyWords(el)) || inCardForm(el);
+
   // Is the text right around this box about an emailed code? Looks at the
   // smallest surrounding block that has some text, not at the whole page.
   function askedNearby(el) {
@@ -139,7 +167,7 @@
     const named = (pattern, list) =>
       list.find((el) => {
         const label = labelOf(el);
-        return pattern.test(label) && !UNWANTED.test(label);
+        return pattern.test(label) && !notACodeField(el);
       });
     const field =
       named(STRONG, inputs) ??
@@ -151,7 +179,7 @@
     // the cursor is in, or the only one there is.
     if (pageAsksForCode()) {
       const plain = inputs.filter(
-        (el) => el.type !== "password" && !searchLike(el) && !UNWANTED.test(labelOf(el)) && askedNearby(el),
+        (el) => el.type !== "password" && !searchLike(el) && !notACodeField(el) && askedNearby(el),
       );
       const focused = plain.find((el) => el === deepActive());
       if (focused) return { field: focused };
@@ -184,7 +212,7 @@
       // An address typed into a sign-in page: a code is probably on its way.
       // Have the mailboxes watched from now, so it is found the moment it lands.
       if (settings.token && settings.autoFill && !settings.siteRules?.[location.hostname]) {
-        chrome.runtime.sendMessage({ type: "mailcode-warm" }).catch(() => {});
+        if (alive()) chrome.runtime.sendMessage({ type: "mailcode-warm" }).catch(() => {});
       }
     },
     true,
@@ -239,7 +267,7 @@
       (button) => visible(button) && !button.disabled && button.getAttribute("aria-disabled") !== "true",
     );
     const wanted = buttons.filter(
-      (button) => !DONT_PRESS.test(label(button)) && (button.type === "submit" || PRESS.test(label(button))),
+      (button) => !DONT_PRESS.test(label(button)) && ((button.getAttribute("type") === "submit" && scope === field.form) || PRESS.test(label(button))),
     );
     if (wanted.length !== 1) return false; // none, or not sure which: leave it to the user
     wanted[0].click();
@@ -283,7 +311,9 @@
   // that is shown here.
 
   const host = document.createElement("mailcode-ui");
-  host.style.cssText = "all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;";
+  host.style.cssText = ["all:initial", "position:fixed", "top:0", "left:0", "width:0", "height:0", "z-index:2147483647",
+    "display:block", "opacity:1", "visibility:visible", "filter:none", "transform:none", "clip-path:none", "mask:none",
+    "pointer-events:auto", "mix-blend-mode:normal"].map((rule) => `${rule} !important`).join(";");
   const root = host.attachShadow({ mode: "closed" });
   // A fixed template with no page or email content in it; all changing text
   // goes in later through textContent.
@@ -560,12 +590,14 @@
       const trust = {
         label: `Always fill from ${delivery.sender} here`,
         run: async () => {
-          await chrome.runtime.sendMessage({ type: "mailcode-trust", sender: delivery.sender });
-          const filled = fillCode(delivery.code);
+          // Only the choice is saved here. The code is not typed into the page
+          // on this click: a page that hid this card under its own button
+          // could otherwise collect a code from another site with one click.
+          await chrome.runtime.sendMessage({ type: "mailcode-trust", sender: delivery.sender }).catch(() => {});
           card({
-            title: filled ? "Code filled in" : "Saved",
+            title: "Saved",
             code: delivery.code,
-            detail: `Codes from ${delivery.sender} will be filled in on this site from now on.`,
+            detail: `Codes from ${delivery.sender} will be filled in on this site from the next one. Copy this one if you need it now.`,
             tone: "good",
             seconds: SHOW_SECONDS,
           });
@@ -593,7 +625,7 @@
           {
             label: delivery.verify ? "Verify email" : "Open sign-in link",
             run: () => {
-              chrome.runtime.sendMessage({ type: "mailcode-open-link" });
+              chrome.runtime.sendMessage({ type: "mailcode-open-link" }).catch(() => {});
               hideCard();
             },
           },
@@ -673,7 +705,7 @@
         if (delivery?.stop) break; // paused, or switched off for this site
         if (!delivery || delivery.kind === "silent") {
           if (delivery?.skip) skipped.push(delivery.skip);
-          await sleep(300);
+          await sleep(delivery?.retryIn ?? 300);
           continue;
         }
         wantedNow = false;
@@ -695,7 +727,7 @@
   ui("button").addEventListener("click", grab);
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (sender.id !== chrome.runtime.id) return;
+    if (!alive() || sender.id !== chrome.runtime.id) return;
     if (message?.type === "mailcode-start") {
       mount();
       grab();

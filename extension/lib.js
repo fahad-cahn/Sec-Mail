@@ -75,9 +75,11 @@ async function adopt(info) {
 
 export const pair = async () => adopt(await helper({ cmd: "info" }));
 
-export async function startService() {
-  await chrome.storage.local.set({ paused: false });
-  return adopt(await helper({ cmd: "start" }));
+// `byUser`: a Start button was pressed. Starting on its own (a page with a
+// code box) never overrides a Stop the user chose in the tray or menu bar.
+export async function startService(byUser = true) {
+  if (byUser) await chrome.storage.local.set({ paused: false });
+  return adopt(await helper({ cmd: "start", byUser }));
 }
 
 export async function stopService() {
@@ -115,7 +117,7 @@ async function ask(path, method = "GET", body = undefined) {
   if (!settings.token) throw new Error(`Not set up yet. Run ${INSTALLER} in the Mailcode folder first.`);
 
   let response = await send(path, method, settings, body);
-  if (!response && !settings.paused && (await startService())) {
+  if (!response && !settings.paused && (await startService(false))) {
     settings = await getSettings();
     response = await send(path, method, settings, body);
   }

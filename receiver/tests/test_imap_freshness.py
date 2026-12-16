@@ -14,6 +14,8 @@ class GmailLikeConnection:
         self.mailbox = mailbox  # uid -> (arrived, raw email), shared with the "server"
         self.visible = set(mailbox)
         self.noops = 0
+        self.untagged_responses = {}
+        self.stray = []  # flag news the server slips into the next answer
 
     def noop(self):
         self.noops += 1
@@ -30,7 +32,7 @@ class GmailLikeConnection:
             stamp = time.strftime("%d-%b-%Y %H:%M:%S +0000", time.gmtime(arrived)).encode()
             header = b'%d (UID %d INTERNALDATE "%s"' % (uid, uid, stamp)
             parts.append((header, raw) if "BODY" in args[1] else header)
-        return "OK", parts
+        return "OK", self.stray + parts
 
     def logout(self):
         pass
@@ -58,6 +60,21 @@ class FreshnessTests(unittest.TestCase):
             found = source.recent(now - 600)
         self.assertEqual(len(found), 1, "a new email was not seen by the open connection")
         self.assertGreaterEqual(connection.noops, 1)
+
+    def test_flag_news_does_not_hide_a_new_email(self):
+        now = time.time()
+        mailbox = {1: (now - 3600, email("111111"))}
+        connection = GmailLikeConnection(mailbox)
+        source = imap.ImapSource("test", "me@example.test", "imap.example.test")
+        with mock.patch.object(imap, "connect", return_value=connection), \
+             mock.patch.object(imap, "_all_mail", return_value="INBOX"), \
+             mock.patch.object(source, "_password", return_value="x"):
+            connection.select = lambda *a, **k: ("OK", [b"1"])
+            source.recent(now - 600)
+            mailbox[2] = (time.time(), email("222222"))
+            connection.stray = [b"1 (FLAGS (\\Seen))"]  # the user read an old email on their phone
+            found = source.recent(now - 600)
+        self.assertEqual(len(found), 1)
 
     def test_an_old_connection_is_opened_afresh(self):
         source = imap.ImapSource("test", "me@example.test", "imap.example.test")

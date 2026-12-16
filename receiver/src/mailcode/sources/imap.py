@@ -80,6 +80,7 @@ class ImapSource:
         self._seen: dict[bytes, Message] = {}
         self._last_uid = 0  # the newest email already seen on this connection
         self._opened_at = 0.0
+        self._refused, self._refused_until = "", 0.0
 
     def _password(self) -> str:
         import json
@@ -106,7 +107,16 @@ class ImapSource:
             except (imaplib.IMAP4.error, OSError):
                 pass
         self._close()
-        connection = connect(self._host, self._address, self._password())
+        if time.time() < self._refused_until:
+            raise SourceError(self._refused)
+        try:
+            connection = connect(self._host, self._address, self._password())
+        except SourceError as error:
+            if "did not accept" in str(error):
+                # Trying a refused password again and again can get the mailbox
+                # locked. Wait 15 minutes (or until the mailbox is added again).
+                self._refused, self._refused_until = str(error), time.time() + 900
+            raise
         connection.select(_all_mail(connection), readonly=True)
         self._connection = connection
         self._opened_at = time.time()
@@ -147,6 +157,7 @@ class ImapSource:
             newest = found[0].split()[-12:]
             wanted = []
             if newest:
+                connection.untagged_responses.pop("FETCH", None)
                 status, parts = connection.uid("FETCH", b",".join(newest), "(INTERNALDATE)")
                 for part in parts if status == "OK" else []:
                     header = part[0] if isinstance(part, tuple) else part
@@ -166,10 +177,15 @@ class ImapSource:
 
     def _read(self, connection: imaplib.IMAP4, uid: bytes) -> Message | None:
         # Codes are near the top of an email; the first part of a long one is enough.
+        # NOOP can leave news about other emails (read on a phone, say) waiting
+        # in the answer; take only the part that is this email.
+        connection.untagged_responses.pop("FETCH", None)
         status, parts = connection.uid("FETCH", uid, "(INTERNALDATE BODY.PEEK[]<0.300000>)")
-        if status != "OK" or not parts or not isinstance(parts[0], tuple):
+        wanted = re.compile(rb"\bUID %s\b" % uid)
+        part = next((p for p in parts or [] if isinstance(p, tuple) and wanted.search(p[0] or b"")), None)
+        if status != "OK" or part is None:
             return None
-        header, raw = parts[0]
+        header, raw = part
         return Message(id=uid.decode(), account=self.name, received=_arrived(header), **parse_email(raw))
 
 

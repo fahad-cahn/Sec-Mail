@@ -141,7 +141,8 @@ _KEYWORD = re.compile(
 # A run of 4 to 8 digits, or 3+3 digits split by a space or hyphen, standing alone.
 _DIGITS = re.compile(
     r"(?<![\w.,/#@+€$£])"
-    r"(\d{3}[ \-]\d{3}(?![ \-]\d)|\d{4,8})"
+    r"(\d{4}[ \-]\d{4}(?![ \-]?\d)|\d{3}[ \-]\d{3}(?![ \-]\d)|\d{2} \d{2} \d{2}(?! ?\d)"
+    r"|\d(?: \d){5}(?! ?\d)|\d{4,8})"
     r"(?![\w/@%]|[.,:]\d|\s?(?:€|\$|£|USD|EUR|GBP|minutes?\b|minuten\b|min\b|hours?\b|stunden\b|seconds?\b|days?\b))"
 )
 
@@ -179,7 +180,8 @@ _OTHER_CODE = re.compile(
 # Numbers that are labelled as something else.
 _OTHER_NUMBER = re.compile(
     r"(?i)(?:order|invoice|bestellung|bestellnummer|rechnung|reference|ref|ticket|tracking|case|"
-    r"customer|kunden\w*|tel|phone|fax|©|\(c\)|copyright)"
+    r"customer|kunden\w*|tel|phone|fax|©|\(c\)|copyright|request|device|session|transaction|"
+    r"account|konto|member|user|ip)"
     r"\W{0,3}(?:number|no\.?|nr\.?|id|nummer)?\W{0,4}$"
 )
 
@@ -278,6 +280,10 @@ def find_code(subject: str, body: str) -> str | None:
     """The sign-in code in this email, or None when it does not have one."""
     subject = _LINK.sub(" ", subject or "")
     body = _LINK.sub(" ", (body or "")[:MAX_TEXT])
+    # A code laid out one digit per box (a table cell each) arrives as one
+    # digit per line: put those back together.
+    body = re.sub(r"(?m)^[ \t]*\d[ \t]*(?:\n[ \t]*\d[ \t]*){3,7}$",
+                  lambda m: re.sub(r"\s", "", m.group(0)), body)
     # The subject and body are judged together for "is this about a code",
     # so a body that only shows the number still counts when the subject says "code".
     subject_has_keyword = bool(_KEYWORD.search(subject))

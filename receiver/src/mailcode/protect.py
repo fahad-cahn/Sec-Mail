@@ -105,7 +105,9 @@ _MARK = "protected:"
 
 def save_secret(path, text: str) -> None:
     """Write a sign-in to disk, encrypted for the current user."""
-    path.write_text(_MARK + protect(text), encoding="utf-8")
+    from mailcode.files import write_safely
+
+    write_safely(path, _MARK + protect(text))
 
 
 def load_secret(path) -> str:

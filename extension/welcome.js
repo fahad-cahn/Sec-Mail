@@ -77,5 +77,7 @@ $("openSettings").addEventListener("click", () => chrome.runtime.openOptionsPage
 // The other tabs change things (a mailbox added, the practice done): keep up.
 chrome.storage.onChanged.addListener(check);
 window.addEventListener("focus", check);
-setInterval(check, 4000);
+// Only while the page is in front: a welcome tab left open in the background
+// should not start the helper every few seconds.
+setInterval(() => document.visibilityState === "visible" && check(), 4000);
 check();

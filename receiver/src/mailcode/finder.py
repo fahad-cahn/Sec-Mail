@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from mailcode import config as settings
 from mailcode import sources
 from mailcode.extract import find_code, find_link
+from mailcode.files import write_safely
 from mailcode.match import SAME_DOMAIN, main_domain, match_level, normalize_address
 from mailcode.sources import Message, SourceError
 
@@ -57,12 +58,16 @@ class _Reader:
         self.read_at = 0.0  # when the last look finished; 0 before the first one
         self._thread: threading.Thread | None = None
         self._guard = threading.Lock()
+        self.nudge = threading.Event()  # set to cut a reader's wait short
+        self.idle = False
 
     def wake(self) -> None:
         with self._guard:
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._run, daemon=True)
                 self._thread.start()
+            if self.idle:
+                self.nudge.set()  # only a reader on its slow idle pace needs cutting short
 
     def _run(self) -> None:
         finder = self.finder
@@ -76,15 +81,24 @@ class _Reader:
             except Exception:  # one broken mailbox must not take the others down
                 log.exception("Reading mailbox '%s' failed", self.source.name)
                 self.problem = "could not be read (see mailcode.log)."
+            if self.problem != getattr(self, "_logged", None):
+                # One line when a mailbox starts or stops having trouble, not one per look.
+                log.info("Mailbox '%s': %s", self.source.name, self.problem or "reading again")
+                self._logged = self.problem
             self.read_at = time.time()
             finder.news.set()
             if self.problem:
                 pace = TROUBLE_SECONDS
             elif time.time() >= finder.busy_until:
                 pace = IDLE_SECONDS  # only kept going by "watch all the time"
+                self.idle = True
             else:
                 pace = HOT_SECONDS if self.source.name == finder.hot else COLD_SECONDS
-            time.sleep(max(0.05, pace - (time.time() - started)))
+            # Wait, but wake at once when a page starts waiting for a code
+            # (an idle reader would otherwise sleep its full 10 seconds).
+            self.idle = pace == IDLE_SECONDS
+            self.nudge.clear()
+            self.nudge.wait(max(0.05, pace - (time.time() - started)))
 
 
 class Finder:
@@ -196,7 +210,7 @@ class Finder:
             return
         self._sites[domain] = account
         try:
-            self._sites_file.write_text(json.dumps(self._sites, indent=2), encoding="utf-8")
+            write_safely(self._sites_file, json.dumps(self._sites, indent=2))
         except OSError:
             pass
 

@@ -6,7 +6,7 @@ import threading
 from email.utils import parseaddr
 
 import requests
-from google.auth.exceptions import RefreshError
+from google.auth.exceptions import RefreshError, TransportError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 
@@ -70,7 +70,13 @@ class GmailSource:
         if not creds.valid:
             try:
                 creds.refresh(Request())
+            except TransportError as error:
+                raise SourceError("could not reach Gmail. Check the internet connection.") from error
             except RefreshError as error:
+                # Only a refused sign-in means "sign in again"; Google having a
+                # bad moment is tried again on the next look.
+                if "invalid_grant" not in str(error) and "unauthorized" not in str(error).lower():
+                    raise SourceError("Gmail did not answer properly. Trying again.") from error
                 self._creds = None
                 raise SourceError(
                     "The sign-in has expired. Sign in again."

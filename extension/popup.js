@@ -296,7 +296,12 @@ $("start").addEventListener("click", async () => {
   load(false);
 });
 $("resume").addEventListener("click", async () => {
-  await pause(0);
+  try {
+    await pause(0);
+  } catch (error) {
+    fail("Mailcode could not resume", error.message);
+    return;
+  }
   load(false);
 });
 $("pauseHour").addEventListener("click", async () => {

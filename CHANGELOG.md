@@ -2,6 +2,41 @@
 
 The newest version is at the top.
 
+## 0.16.0
+
+A clean-up round after a full review of the service, the extension and the installers.
+
+**Safer**
+- A card's security code (CVV), at a shop or in a password manager such as
+  Vaultwarden or Bitwarden, is no longer taken for a code box.
+- Two sites under one country ending (bank.co.kr and evil.co.kr) no longer count
+  as the same site.
+- A page cannot hide Mailcode's card to trick a click on "Always fill from …";
+  that click now only saves the choice.
+- The popup's Fill never types into an advert or widget frame from another site.
+- "Press the button for me" only presses a button whose label says so.
+
+**Fewer misses**
+- Codes written as 4829-1376, 1234 5678, 48 29 13 or one digit per box are read whole.
+- Request, device and account numbers in alert emails are no longer taken for codes.
+- App-password mailboxes no longer miss a new email when you read another on your phone.
+- With "watch all the time" on, a code is looked for the moment a page waits, not up to 10 s later.
+
+**Steadier**
+- Settings and sign-ins are saved in one step, so a cut-off save cannot break them.
+- No internet: the mailbox says "could not reach Gmail/Outlook" instead of
+  "sign in again", and the log is not flooded.
+- A refused app password is not retried every 5 seconds (which could lock the mailbox).
+- Stopping Mailcode from the tray or menu bar sticks: a page no longer starts it again.
+- When the service is not running, pages ask again every 5 s, not every 0.3 s.
+- The settings page keeps the mailbox list current while it is open.
+
+**Install**
+- Folders with accents or % in their name work on Windows.
+- A Python environment whose Python was uninstalled is built again.
+- On a Mac, the installer says so if the folder is in Downloads, Desktop or Documents.
+- The README explains what to do after moving the folder.
+
 ## 0.15.1
 
 - **Fixed:** a Gmail mailbox added with an app password stopped seeing new

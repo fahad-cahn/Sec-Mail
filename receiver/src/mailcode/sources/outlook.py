@@ -43,10 +43,16 @@ class OutlookSource:
         if self._token and time.time() < self._token_until:
             return self._token
         cache = msal.SerializableTokenCache()
-        cache.deserialize(load_secret(self._file))
-        app = msal.PublicClientApplication(self._client_id, authority=AUTHORITY, token_cache=cache)
-        accounts = app.get_accounts()
-        result = app.acquire_token_silent(SCOPES, account=accounts[0]) if accounts else None
+        try:
+            cache.deserialize(load_secret(self._file))
+        except ValueError as error:
+            raise SourceError("its saved sign-in cannot be read. Sign in again.") from error
+        try:
+            app = msal.PublicClientApplication(self._client_id, authority=AUTHORITY, token_cache=cache)
+            accounts = app.get_accounts()
+            result = app.acquire_token_silent(SCOPES, account=accounts[0]) if accounts else None
+        except (requests.RequestException, ValueError) as error:
+            raise SourceError("could not reach Outlook. Check the internet connection.") from error
         if cache.has_state_changed:
             save_secret(self._file, cache.serialize())
         if not result or "access_token" not in result:

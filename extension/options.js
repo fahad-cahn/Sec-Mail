@@ -186,12 +186,16 @@ function showMailboxes(status) {
 }
 
 // Ask the service how things are, and show the answer everywhere it matters.
-async function check() {
-  const info = await helper({ cmd: "info" });
-  hasHelper = Boolean(info);
-  $("autostartRow").hidden = !hasHelper;
-  $("helperMissing").hidden = hasHelper;
-  if (info) $("autostart").checked = info.autostart;
+// `withHelper`: also ask the helper (which starts a small program each time);
+// the regular refresh below only asks the service.
+async function check(withHelper = true) {
+  if (withHelper) {
+    const info = await helper({ cmd: "info" });
+    hasHelper = Boolean(info);
+    $("autostartRow").hidden = !hasHelper;
+    $("helperMissing").hidden = hasHelper;
+    if (info) $("autostart").checked = info.autostart;
+  }
 
   // Not while someone is typing in the form.
   if (!$("connectionForm").contains(document.activeElement)) {
@@ -239,7 +243,12 @@ async function check() {
 
 $("power").addEventListener("click", async () => {
   if (pausedUntil) {
-    await pause(0);
+    try {
+      await pause(0);
+    } catch (error) {
+      toast(`Mailcode could not resume: ${error.message}`);
+      return;
+    }
     pausedUntil = 0;
     await check();
     toast("Mailcode is running");
@@ -425,6 +434,11 @@ window.addEventListener("focus", () => {
   showShortcut();
   if (!$("addDialog").open) check();
 });
+// While the page is open and in front, keep the mailbox list current: a
+// mailbox that stops working shows "Needs attention" without a reload.
+setInterval(() => {
+  if (document.visibilityState === "visible" && !$("addDialog").open) check(false).catch(() => {});
+}, 5000);
 
 // ---- Codes outside the browser, and "Check everything" --------------------------------
 

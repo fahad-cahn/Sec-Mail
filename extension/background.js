@@ -66,7 +66,8 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl })
   try {
     result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip, to });
   } catch (error) {
-    return auto ? { kind: "silent" } : { kind: "none", text: error.message };
+    // Service not reachable: an unasked wait asks again in a few seconds, not every 300 ms.
+    return auto ? { kind: "silent", retryIn: 5000 } : { kind: "none", text: error.message };
   }
 
   if (result.paused_until) {
@@ -129,9 +130,15 @@ async function fieldFrame(tabId) {
   try {
     const frames = await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
-      func: () => globalThis.__mailcodeHasField?.() === true,
+      func: () => ({ field: globalThis.__mailcodeHasField?.() === true, host: location.hostname }),
     });
-    return frames.find((frame) => frame.result === true)?.frameId ?? 0;
+    // Only the page itself, or a frame on the same site as it (a sign-in box
+    // on login.example.com inside example.com). Never an advert or widget
+    // from somewhere else.
+    const top = frames.find((frame) => frame.frameId === 0)?.result?.host ?? "";
+    const sameSite = (host) => host === top || host.endsWith(`.${top}`) || top.endsWith(`.${host}`) ||
+      (host.split(".").slice(-2).join(".") === top.split(".").slice(-2).join(".") && top.split(".").length > 2);
+    return frames.find((frame) => frame.result?.field && sameSite(frame.result.host))?.frameId ?? 0;
   } catch {
     return 0;
   }

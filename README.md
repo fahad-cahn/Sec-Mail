@@ -50,6 +50,10 @@ in a pretend code.
 
 Step 2 is different on a Mac. The rest is the same.
 
+First move the Mailcode folder out of Downloads, Desktop or Documents, into your
+home folder (in Finder: Go > Home). macOS can block programs that start at login
+from those three folders, and the installer stops if it is there.
+
 1. Open the **Terminal** app (press Cmd+Space, type `Terminal`, press Enter).
 2. Type `bash` and a space. Do not press Enter yet.
 3. Drag the file **`Install.command`** from the Mailcode folder into the
@@ -138,7 +142,10 @@ itself: switch on **Show codes for other programs** in the settings.
 - It only looks at emails from the last 10 minutes.
 - A **!** on the Mailcode icon means an email account needs you to sign in
   again. Open the settings and click **Sign in again**.
-- If you move the Mailcode folder, double-click `Install.cmd` again.
+- If you move the Mailcode folder, double-click `Install.cmd` (or `Install.command`) again,
+  then on your browser's extensions page **Remove** Mailcode and **Load unpacked** from the
+  new place. The browser sees it as a new extension, so its own settings start over; your
+  mailboxes stay.
 
 ## Remove it
 
