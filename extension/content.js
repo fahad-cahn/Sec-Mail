@@ -135,7 +135,27 @@
     return CARD_WORDS.test((scope.innerText ?? "").slice(0, 5000)) ||
       Boolean(scope.querySelector?.('input[autocomplete^="cc-"]'));
   }
-  const notACodeField = (el) => UNWANTED.test(labelOf(el)) || /\b(cvc|cvv|csc|cid)\b|card/i.test(nearbyWords(el)) || inCardForm(el);
+  // Codes that never come by email: an authenticator app, a text message, a
+  // security key. Such a box is left alone, unless the same part of the page
+  // also talks about email (a page that offers both).
+  const NOT_EMAILED =
+    /authenticator|auth(entication)? app|(code|number)s? (you see |shown )?(in|from|on) (the|your) (\w+ )?app|in the app|app (on your phone|generates)|totp|google authenticator|microsoft authenticator|authy|text message|sms|sent to your (phone|mobile|number)|ending in \d{2,4}|security key|passkey|backup code|recovery code|authentifizierungs-?app|authenticator-?app|per sms/i;
+  const EMAILED = /e-?mail|inbox|posteingang|@[\w-]+\./i;
+  // Walk out from the box; the first block that says how the code arrives
+  // decides. A dialog that says "the code you see in the app" wins over a page
+  // heading further out that says "check your email", and the other way round.
+  const appCode = (el) => {
+    if (NOT_EMAILED.test(labelOf(el))) return !EMAILED.test(labelOf(el));
+    for (let block = el.parentElement, level = 0; block && level < 8; block = block.parentElement, level++) {
+      const here = block.innerText ?? "";
+      if (here.length > 1500) break;
+      const app = NOT_EMAILED.test(here);
+      const mail = EMAILED.test(here);
+      if (app || mail) return app && !mail;
+    }
+    return false;
+  };
+  const notACodeField = (el) => appCode(el) || UNWANTED.test(labelOf(el)) || /\b(cvc|cvv|csc|cid)\b|card/i.test(nearbyWords(el)) || inCardForm(el);
 
   // Is the text right around this box about an emailed code? Looks at the
   // smallest surrounding block that has some text, not at the whole page.
@@ -155,13 +175,13 @@
     const inputs = allInputs().filter(usable);
 
     const marked = inputs.find((el) => el.autocomplete === "one-time-code");
-    if (marked && marked.maxLength !== 1) return { field: marked };
+    if (marked && marked.maxLength !== 1) return appCode(marked) ? null : { field: marked };
 
     const single = inputs.filter((el) => el.maxLength === 1);
     if (single.length >= 4 && single.length <= 8) {
       const scope = single[0].form ?? single[0].parentElement?.parentElement ?? document;
       const row = single.filter((el) => scope.contains(el));
-      if (row.length >= 4) return { field: row[0], boxes: row };
+      if (row.length >= 4) return appCode(row[0]) ? null : { field: row[0], boxes: row };
     }
 
     const named = (pattern, list) =>

@@ -37,6 +37,9 @@ const PAGES = {
   "/card": shell(`<div><div><span>Cardholder name</span><input></div><div><span>Number</span><input></div><div><span>Expiration year</span><input></div><div><span>Security code (CVV)</span><input id="one" style="font-size:18px;padding:8px"></div></div>`),
   // A shop checkout whose card box says "security code" and is linked to its label.
   "/checkout": shell(`<p>Enter the verification code if your bank asks for one.</p><form><label>Card number <input autocomplete="cc-number"></label><label>Security code <input id="one" name="securityCode"></label></form>`),
+  // Codes that never come by email.
+  "/authenticator": shell(`<div role="dialog"><h2>Set up authenticator app</h2><p>Enter the 6-digit code you see in the app</p><input id="one" placeholder="Enter Code" style="font-size:18px;padding:8px"></div>`),
+  "/sms": `<!doctype html><title>Mailcode automated test</title><body><h2>Check your phone</h2><p>We sent a verification code by text message to the number ending in 42.</p><input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
   "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
   "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
     <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
@@ -365,7 +368,7 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
-    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"]]) {
+    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"]]) {
       await fresh();
       only("site.eml");
       page = await open("http://localhost:8765" + route);

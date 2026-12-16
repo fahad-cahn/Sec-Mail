@@ -2,6 +2,13 @@
 
 The newest version is at the top.
 
+## 0.16.1
+
+- Code boxes for codes that never come by email are left alone: an
+  authenticator app (Google or Microsoft Authenticator, Authy), a text message,
+  a security key, backup codes. A page that offers both email and an app still
+  gets Mailcode's help.
+
 ## 0.16.0
 
 A clean-up round after a full review of the service, the extension and the installers.
