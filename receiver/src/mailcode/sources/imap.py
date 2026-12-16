@@ -22,6 +22,9 @@ from mailcode.sources.parse import parse_email
 
 TIMEOUT = 20
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+# A connection is opened afresh after this long, whatever happens. Long-held
+# IMAP connections go stale in ways a server does not always report.
+MAX_CONNECTION_AGE = 600
 _LOCAL_HOSTS = ("127.0.0.1", "localhost")  # only these may be reached without encryption (for tests)
 
 
@@ -76,7 +79,7 @@ class ImapSource:
         self._connection: imaplib.IMAP4 | None = None
         self._seen: dict[bytes, Message] = {}
         self._last_uid = 0  # the newest email already seen on this connection
-        self._used_at = 0.0
+        self._opened_at = 0.0
 
     def _password(self) -> str:
         import json
@@ -91,19 +94,32 @@ class ImapSource:
             raise SourceError("its saved password cannot be read. Remove the mailbox and add it again.") from error
 
     def _open(self) -> imaplib.IMAP4:
-        if self._connection is not None:
-            if time.time() - self._used_at < 25:
-                return self._connection  # used a moment ago: no need to ask whether it is still there
+        if self._connection is not None and time.time() - self._opened_at < MAX_CONNECTION_AGE:
             try:
+                # NOOP on every look. Gmail only lets an open connection see
+                # mail that arrived after the folder was opened once it is
+                # asked to catch up; a search alone does not. Without this, a
+                # mailbox polled every second never saw a new email. (One
+                # short round trip.)
                 self._connection.noop()
                 return self._connection
             except (imaplib.IMAP4.error, OSError):
-                self._connection = None
+                pass
+        self._close()
         connection = connect(self._host, self._address, self._password())
         connection.select(_all_mail(connection), readonly=True)
         self._connection = connection
+        self._opened_at = time.time()
         self._last_uid = 0
         return connection
+
+    def _close(self) -> None:
+        if self._connection is not None:
+            try:
+                self._connection.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
+        self._connection = None
 
     def recent(self, since: float) -> list[Message]:
         """Messages that arrived after `since`, newest first."""
@@ -116,7 +132,6 @@ class ImapSource:
 
     def _recent(self, since: float) -> list[Message]:
         connection = self._open()
-        self._used_at = time.time()
         if self._last_uid:
             # Every look after the first only asks for mail that is newer than
             # the newest one already seen. That is one short question.

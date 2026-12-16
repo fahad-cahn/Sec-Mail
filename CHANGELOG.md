@@ -2,6 +2,11 @@
 
 The newest version is at the top.
 
+## 0.15.1
+
+- **Fixed:** a Gmail mailbox added with an app password stopped seeing new
+  emails a moment after Mailcode started, so its codes were never filled in.
+
 ## 0.15
 
 - **Firefox and Zen.** Mailcode now runs in Firefox and in browsers built on
