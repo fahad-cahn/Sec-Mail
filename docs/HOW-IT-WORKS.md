@@ -32,6 +32,26 @@ Some sites send their codes from another domain. The warning card has an
 **Always fill from … here** button for that: it trusts that sender for that one
 site. Trusted senders are listed, and can be removed, in the settings.
 
+## Which boxes get the Mailcode button
+
+Mailcode only helps when there is a reason to think a code was **sent to you by
+email**: the page says so ("we sent a code to…", "check your inbox"), or you
+typed your email address on that site in the last 15 minutes. How much proof
+it needs depends on how sure the box's own name is:
+
+| The box | Needs |
+|---|---|
+| Marked as a one-time code, named "verification code", "OTP" and the like, or a row of 4 to 8 single-character boxes | the page talks about a code, or you just typed your email there |
+| Called only "code", "PIN" or "token" | the page says something was **sent or emailed**, or you just typed your email there |
+| No name at all | "sent / emailed" wording right next to it |
+
+Never, whatever the page says: codes from an authenticator app, a text message,
+WhatsApp, a phone call or a push prompt; codes shown on a TV or another device;
+backup codes and security keys; card security codes (CVV) and anything in a card
+form; meeting, class, invite, coupon, gift, product-key and tracking codes; search
+boxes. `tests/browser/suite.cjs` has a test page for each of these, and for real
+sign-in pages that must still work.
+
 ## How each kind of mailbox signs in
 
 | Mailbox | How | What Mailcode can do with it |

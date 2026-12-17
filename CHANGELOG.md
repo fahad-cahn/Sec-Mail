@@ -2,6 +2,21 @@
 
 The newest version is at the top.
 
+## 1.1.0
+
+Mailcode's button now only appears where a code was really sent to you by email.
+
+- Every code box needs proof that something was sent: the page says so, or you
+  typed your email address on that site in the last 15 minutes. A box called only
+  "code", "PIN" or "token" needs the page to say a code or email was **sent**;
+  "enter your code" alone is not enough (gift cards and redeem pages say that too).
+- Left alone now: Zoom and other meeting boxes, coupon, gift-card and
+  product-key boxes, class and invite codes, parcel tracking, bank PINs, API
+  tokens, codes shown on a TV or another device, codes from a phone app,
+  WhatsApp, a call or a push prompt, and backup codes.
+- 22 new test pages: 16 boxes that must be left alone, 6 real sign-in pages that
+  must still work. docs/HOW-IT-WORKS.md explains the rule.
+
 ## 1.0.1
 
 - A box that is only called "code" (a meeting code such as Google Meet's,

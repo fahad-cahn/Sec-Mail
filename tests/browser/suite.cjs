@@ -15,6 +15,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const shell = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
 <body style="font-family:system-ui;max-width:420px;margin:60px auto">
 <h2>Check your email</h2><p>We sent you a code.</p>${body}</body>`;
+const raw = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">${body}</body>`;
 const PAGES = {
   "/": shell(`<form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form>`),
   "/boxes": shell(`<form>${'<input maxlength="1" class="box" style="width:38px;height:44px;font-size:20px;text-align:center;margin-right:6px">'.repeat(6)}</form>`),
@@ -43,6 +44,28 @@ const PAGES = {
   // Boxes for codes you type yourself, on pages that send nothing by email.
   "/meet": `<!doctype html><title>Mailcode automated test</title><body><h1>Video calls and meetings</h1><button>New meeting</button><input id="one" placeholder="Enter a code or link" aria-label="Enter a code or nickname"><button>Join</button></body>`,
   "/redeem": `<!doctype html><title>Mailcode automated test</title><body><h1>Redeem</h1><label>Code <input id="one" name="code"></label><button>Redeem</button></body>`,
+  "/x-zoom": raw(`<h1>Join meeting</h1><label>Meeting ID or personal link name <input id="one"></label><label>Passcode <input name="passcode"></label><button>Join</button>`),
+  "/x-coupon": raw(`<h1>Your basket</h1><p>Total 42.00</p><label>Have a code? <input id="one" name="code" placeholder="Enter code"></label><button>Apply</button>`),
+  "/x-giftcard": raw(`<h1>Redeem a gift card</h1><p>Enter your code to add it to your balance.</p><label>Claim code <input id="one" name="claimCode"></label><button>Apply to balance</button>`),
+  "/x-productkey": raw(`<h1>Activate</h1><p>Enter the 25-character code that came with your product.</p><input id="one" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"><button>Next</button>`),
+  "/x-tv": raw(`<h1>Sign in on your TV</h1><p>Enter the code shown on your TV.</p><input id="one" autocomplete="one-time-code"><button>Continue</button>`),
+  "/x-device": raw(`<h1>Enter code</h1><p>Enter the code displayed on your app or device.</p><input id="one" name="otc"><button>Next</button>`),
+  "/x-classroom": raw(`<h1>Join class</h1><p>Ask your teacher for the class code, then enter it here.</p><label>Class code <input id="one" name="code"></label>`),
+  "/x-pin": raw(`<h1>Online banking</h1><label>PIN <input id="one" name="pin" type="password"></label><label>Customer number <input name="customer"></label>`),
+  "/x-token": raw(`<h1>Settings</h1><label>API token <input id="one" name="token"></label><label>Webhook URL <input name="url"></label><button>Save</button>`),
+  "/x-steam": raw(`<h1>Steam Guard</h1><p>Enter the current code displayed in the Steam Mobile App.</p><input id="one" maxlength="5"><button>Submit</button>`),
+  "/x-whatsapp": raw(`<h1>Verify your number</h1><p>We sent a 6-digit code to your WhatsApp.</p><input id="one" autocomplete="one-time-code">`),
+  "/x-push": raw(`<h1>Check your phone</h1><p>Tap Yes on the push notification, or enter the code from the mobile app.</p><input id="one" name="otp">`),
+  "/x-invite": raw(`<h1>Create account</h1><label>Email <input type="email"></label><label>Invite code (optional) <input id="one" name="inviteCode"></label><button>Sign up</button>`),
+  "/x-tracking": raw(`<h1>Track your parcel</h1><label>Tracking code <input id="one" name="code"></label><button>Track</button>`),
+  "/x-wifi": raw(`<h1>Welcome</h1><label>Code <input id="one" name="code"></label><button>Go</button>`),
+  "/x-backup": raw(`<h1>Two-step verification</h1><p>Enter one of your 8-digit backup codes.</p><input id="one" name="backupCode">`),
+  "/y-booking": raw(`<h1>Verify your email address to sign in</h1><p>We sent a verification code to someone@example.test. Enter this code to continue.</p><input maxlength="1" style="width:30px"><input maxlength="1" style="width:30px"><input maxlength="1" style="width:30px"><input maxlength="1" style="width:30px"><input maxlength="1" style="width:30px"><input maxlength="1" style="width:30px"><p>Didn't get an email? Check your spam folder.</p>`),
+  "/y-microsoft": raw(`<h1>Enter code</h1><p>We emailed a code to so*****@example.test. Please enter the code to sign in.</p><input id="one" name="otc" autocomplete="one-time-code"><button>Sign in</button>`),
+  "/y-plaincode": raw(`<h1>Check your inbox</h1><p>We just sent you an email with a sign-in code.</p><label>Code <input id="one" name="code"></label><button>Continue</button>`),
+  "/y-unnamed": raw(`<h1>One more step</h1><div><p>We sent you a code by email. Enter it below.</p><input id="one"></div>`),
+  "/y-german": raw(`<h1>Anmeldung bestätigen</h1><p>Wir haben Ihnen einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.</p><label>Code <input id="one" name="code"></label>`),
+  "/y-both": raw(`<h1>Verify it's you</h1><p>We sent a code to your email someone@example.test. You can also use your authenticator app.</p><input id="one" autocomplete="one-time-code">`),
   "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
   "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
     <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
@@ -371,7 +394,7 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
-    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"]]) {
+    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"], ["/x-zoom", "a Zoom join box (meeting ID and passcode)"], ["/x-coupon", "a coupon box at checkout"], ["/x-giftcard", "a gift card redeem page"], ["/x-productkey", "a product key box"], ["/x-tv", "a TV sign-in code box"], ["/x-device", "a device-login code box"], ["/x-classroom", "a class code box"], ["/x-pin", "a bank PIN box"], ["/x-token", "an API token box in settings"], ["/x-steam", "a code from a phone app"], ["/x-whatsapp", "a code sent by WhatsApp"], ["/x-push", "a box on a page that only shows a push prompt"], ["/x-invite", "an invite code at sign-up"], ["/x-tracking", "a parcel tracking box"], ["/x-wifi", "a plain code box with no word about sending"], ["/x-backup", "a backup-code box"]]) {
       await fresh();
       only("site.eml");
       page = await open("http://localhost:8765" + route);
@@ -381,6 +404,17 @@ const only = (...names) => {
         return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
       }, "http://localhost:8765" + route);
       check(`${what} is left alone`, seen.field === false && (await page.inputValue("#one")) === "", JSON.stringify(seen));
+      await page.close();
+    }
+
+    for (const [route, what] of [["/y-booking", "Booking-style: code sent to an address"], ["/y-microsoft", "Microsoft-style: code emailed to a masked address"], ["/y-plaincode", "a box just called Code after an email was sent"], ["/y-unnamed", "an unnamed box right under 'we sent you a code'"], ["/y-german", "a German page: Code an Ihre E-Mail gesendet"], ["/y-both", "a page offering email or an app, email first"]]) {
+      page = await open("http://localhost:8765" + route);
+      await sleep(2500);
+      const seen = await options.evaluate(async (address) => {
+        const [found] = await chrome.tabs.query({ url: address });
+        return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
+      }, "http://localhost:8765" + route);
+      check(`${what} is recognised`, seen.field === true, JSON.stringify(seen));
       await page.close();
     }
 

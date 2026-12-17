@@ -87,6 +87,28 @@
   // What a page says when it has just emailed a code.
   const WORDING =
     /(verification|security|confirmation|authentication|login|log-in|sign-?in|one-?time|\d-?digit|unique)\s+(code|pin)|enter (the|your|this)?\s*code|code (we|was|has been) (sent|emailed)|(sent|emailed) (you )?(a|an|the|your)\s+(\w+\s)?code|check your (e-?mail|inbox)|verify (your|it.s)|(verification|confirmation|activation|magic|sign-?in|login) link|click (on )?the link|confirm your e-?mail|sent (you )?an e-?mail|bestätigungslink|bestätigungscode|sicherheitscode|code eingeben|code gesendet|einmalcode/i;
+  // Stricter: the page says a code or link was actually sent or emailed to you.
+  // "Enter your code" alone is not this: gift-card, redeem and meeting pages say that too.
+  const SENT =
+    /(we('ve| have)?|we just|just) (sent|e-?mailed|mailed)|(sent|e-?mailed) (it )?(to|you)\b|code (we|was|has been|is being) (sent|e-?mailed)|check your (e-?mail|inbox|mail|spam)|(in|to) your (e-?mail|inbox|mailbox)|(sent|e-?mailed) (you )?(a|an|the|your) (\w+ )?(code|link|e-?mail|message)|e-?mail (with|containing) (a|an|the|your) (\w+ )?(code|link)|didn.t (get|receive) (the|an|a|your) (code|e-?mail)|(resend|send again|send another) (the |a |new )?(code|e-?mail)|bestätigungs(link|code)|code gesendet|e-?mail gesendet|posteingang|wir haben (dir|ihnen) .{0,40}(gesendet|geschickt)/i;
+  let sentChecked = 0;
+  let sentFound = false;
+  function pageSaysSent() {
+    if (Date.now() - sentChecked < 1500) return sentFound;
+    sentChecked = Date.now();
+    const text = document.body?.innerText ?? "";
+    sentFound = text.length <= SHORT_PAGE && SENT.test(`${document.title} ${text}`);
+    return sentFound;
+  }
+  // An email address typed on this site in this tab in the last 15 minutes:
+  // the step before a code page ("enter your email" -> "enter the code").
+  function typedAddressLately() {
+    try {
+      return Date.now() - Number(sessionStorage.getItem("mailcode-address-at") || 0) < 15 * 60 * 1000;
+    } catch {
+      return false;
+    }
+  }
   let wordingChecked = 0;
   let wordingFound = false;
   // Does the page read like "we emailed you a code"? Looked at no more than
@@ -139,7 +161,7 @@
   // security key. Such a box is left alone, unless the same part of the page
   // also talks about email (a page that offers both).
   const NOT_EMAILED =
-    /authenticator|auth(entication)? app|(code|number)s? (you see |shown )?(in|from|on) (the|your) (\w+ )?app|in the app|app (on your phone|generates)|totp|google authenticator|microsoft authenticator|authy|text message|sms|sent to your (phone|mobile|number)|ending in \d{2,4}|security key|passkey|backup code|recovery code|authentifizierungs-?app|authenticator-?app|per sms/i;
+    /authenticator|auth(entication)? app|(code|number)s? (you see |shown )?(in|from|on) (the|your) (\w+ )?app|in the app|app (on your phone|generates)|totp|google authenticator|microsoft authenticator|authy|text message|sms|sent to your (phone|mobile|number)|ending in \d{2,4}|security key|passkey|backup code|recovery code|authentifizierungs-?app|authenticator-?app|per sms|(shown|displayed|showing|appears?) on (your |the )?(tv|screen|device|console|other device)|on your (tv|smart tv|console|television)|device code|pair(ing)? code|mobile app|phone app|push notification|whatsapp|telegram|call you|phone call|voice call/i;
   const EMAILED = /e-?mail|inbox|posteingang|@[\w-]+\./i;
   // Walk out from the box; the first block that says how the code arrives
   // decides. A dialog that says "the code you see in the app" wins over a page
@@ -174,14 +196,22 @@
   function findField() {
     const inputs = allInputs().filter(usable);
 
+    // Mailcode only helps when there is reason to think a code was sent to
+    // you: the page says so, or you just typed your email address on this site.
+    // How much proof is needed depends on how sure the box's own name is.
+    const typed = typedAddressLately();
+    const sent = typed || pageSaysSent();
+    const talksOfCode = sent || pageAsksForCode();
+    if (!talksOfCode) return null;
+
     const marked = inputs.find((el) => el.autocomplete === "one-time-code");
-    if (marked && marked.maxLength !== 1) return appCode(marked) ? null : { field: marked };
+    if (marked && marked.maxLength !== 1) return notACodeField(marked) ? null : { field: marked };
 
     const single = inputs.filter((el) => el.maxLength === 1);
     if (single.length >= 4 && single.length <= 8) {
       const scope = single[0].form ?? single[0].parentElement?.parentElement ?? document;
       const row = single.filter((el) => scope.contains(el));
-      if (row.length >= 4) return appCode(row[0]) ? null : { field: row[0], boxes: row };
+      if (row.length >= 4) return appCode(row[0]) || inCardForm(row[0]) ? null : { field: row[0], boxes: row };
     }
 
     const named = (pattern, list) =>
@@ -193,15 +223,15 @@
     // counts only when the page itself says a code was sent to you.
     const field =
       named(STRONG, inputs) ??
-      (pageAsksForCode()
-        ? named(WEAK, inputs.filter((el) => el.type !== "password" && !el.closest('[role="search"], search')))
+      (sent
+        ? named(WEAK, inputs.filter((el) => el.type !== "password" && !searchLike(el)))
         : undefined);
     if (field) return { field };
 
     // Nothing names the field. On a short page that talks about an emailed
     // code, a plain box with that talk right around it is the field: the one
     // the cursor is in, or the only one there is.
-    if (pageAsksForCode()) {
+    if (sent) {
       const plain = inputs.filter(
         (el) => el.type !== "password" && !searchLike(el) && !notACodeField(el) && askedNearby(el),
       );
@@ -230,6 +260,7 @@
       if (typed.match(ADDRESS)?.[0] !== typed) return;
       try {
         sessionStorage.setItem(REMEMBERED, typed.toLowerCase());
+        sessionStorage.setItem(`${REMEMBERED}-at`, String(Date.now()));
       } catch {
         // Some pages do not allow storage; then only what the page shows is used.
       }
