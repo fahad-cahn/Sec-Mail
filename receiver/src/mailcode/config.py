@@ -75,7 +75,10 @@ def _remember_version() -> None:
 
 def changed_elsewhere() -> bool:
     """Has config.json been changed by another program since this one last read or wrote it?"""
-    return _seen_version is not None and _version() != _seen_version
+    now = _version()
+    # A file that is gone is not a change to take up: Mailcode is being
+    # removed, and reading it again would make a new one.
+    return _seen_version is not None and now is not None and now != _seen_version
 
 
 def save(config: dict) -> None:

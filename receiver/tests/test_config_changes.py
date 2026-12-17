@@ -39,6 +39,13 @@ class OutsideChanges(unittest.TestCase):
         self.assertEqual([a["name"] for a in saved["accounts"]], ["test"])
         self.assertFalse(finder.take_up_changes())
 
+    def test_a_deleted_settings_file_is_not_made_again(self):
+        settings = self.config.load()
+        finder = self.finder_module.Finder(settings)
+        self.config.CONFIG_FILE.unlink()  # the uninstaller deletes Mailcode's data
+        self.assertFalse(finder.take_up_changes())
+        self.assertFalse(self.config.CONFIG_FILE.exists())
+
     def test_old_emails_are_forgotten(self):
         finder = self.finder_module.Finder({"accounts": [], "max_age_minutes": 10, "fresh_seconds": 180})
         finder._codes = {f"x:{n}": (None, None) for n in range(400)}
