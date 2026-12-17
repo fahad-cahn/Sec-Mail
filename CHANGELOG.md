@@ -2,6 +2,21 @@
 
 The newest version is at the top.
 
+## 1.0.0
+
+Mailcode's first full release: it runs on Windows and Mac, in Chrome, Edge,
+Firefox and Zen, with Gmail, Outlook and any IMAP mailbox. Everything found in
+the December 2026 review is now fixed (0.16.0, 0.16.1 and this release).
+
+- A mailbox added with `python -m mailcode.signin` while Mailcode is running
+  is picked up within seconds, and no longer lost at the next settings change.
+- Running the installer again works without internet when nothing new needs
+  installing (after moving the folder, for example).
+- A service that runs for weeks no longer keeps every email it has seen in memory.
+- Mac: removing Mailcode also removes its Keychain key when the Python
+  environment is already gone, and the empty browser folders it made.
+- Tests: the Firefox test closes every Firefox process it started.
+
 ## 0.16.1
 
 - Code boxes for codes that never come by email are left alone: an

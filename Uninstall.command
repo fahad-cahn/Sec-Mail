@@ -30,6 +30,11 @@ else
     rm -f "$HOME/Library/LaunchAgents/com.mailcode.menubar.plist"
     rm -f "$HOME/Library/Application Support/"*/NativeMessagingHosts/com.mailcode.host.json \
           "$HOME/Library/Application Support/"*/*/NativeMessagingHosts/com.mailcode.host.json 2>/dev/null
+    if [ -n "$delete" ]; then
+        # The key that encrypted the saved sign-ins.
+        security delete-generic-password -s Mailcode -a "sign-in key" >/dev/null 2>&1
+        rm -rf "$RECEIVER/data"
+    fi
 fi
 
 rm -rf "$ROOT/extension-firefox"  # the copy the installer made for Firefox

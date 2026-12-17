@@ -216,10 +216,20 @@ function client(socket) {
     await shot(own, `${NAME}-settings.png`);
   } finally {
     try { socket?.close(); } catch {}
-    browser.kill();
+    // Firefox runs several processes; on Windows kill() only ends the first,
+    // and the rest keep the profile open (and block the next test run).
+    if (process.platform === "win32") {
+      try { require("child_process").execFileSync("taskkill", ["/PID", String(browser.pid), "/T", "/F"], { stdio: "ignore" }); } catch {}
+    } else {
+      browser.kill();
+    }
     site.close();
     await sleep(1500);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    } catch (error) {
+      console.log(`note: the test profile ${profile} could not be removed (${error.code}); it is only a temporary folder.`);
+    }
   }
   console.log(failed ? `${failed} FAILED` : "ALL PASSED");
   process.exit(failed ? 1 : 0);

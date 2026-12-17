@@ -81,10 +81,15 @@ if [ ! -x "$VENV_PYTHON" ]; then
         finish 1
     fi
 fi
-echo "Installing Mailcode's Python packages (this can take a minute the first time)..."
-if ! "$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check -e "$RECEIVER"; then
-    echo "Installing the Python packages failed. Check your internet connection and run this again."
-    finish 1
+# Already installed from this folder, with the same package list: nothing to
+# download, so running this again also works without internet.
+if ! "$VENV_PYTHON" -m mailcode.installed check "$RECEIVER" 2>/dev/null; then
+    echo "Installing Mailcode's Python packages (this can take a minute the first time)..."
+    if ! "$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check -e "$RECEIVER"; then
+        echo "Installing the Python packages failed. Check your internet connection and run this again."
+        finish 1
+    fi
+    "$VENV_PYTHON" -m mailcode.installed mark "$RECEIVER"
 fi
 
 # --- 3 and 4. The helper for the browsers, starting at login, and starting now

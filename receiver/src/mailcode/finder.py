@@ -130,6 +130,25 @@ class Finder:
     def sources(self, value: list) -> None:
         self.readers = [_Reader(source, self) for source in value]
 
+    def take_up_changes(self) -> bool:
+        """If config.json was changed by another program, read it again. Returns True if it was.
+
+        The same dict object is kept (the sign-in helper shares it), so a later
+        save by the service writes the new account list, not the old one.
+        """
+        if not settings.changed_elsewhere():
+            return False
+        try:
+            fresh = settings.load()
+        except (OSError, ValueError):
+            return False  # half-written by the other program: try again later
+        self.config.clear()
+        self.config.update(fresh)
+        self.reload()
+        log.info("Settings changed outside the service; mailboxes now: %s",
+                 ", ".join(a["name"] for a in self.config["accounts"]) or "none")
+        return True
+
     def reload(self) -> None:
         """Take up the account list again after a mailbox was added or removed."""
         self.sources = [sources.build(account, self.config) for account in self.config["accounts"]]
@@ -255,6 +274,12 @@ class Finder:
                 level = match_level(site, message.sender_email, message.sender_name)
                 address, kind = link or (None, None)
                 found.append(Found(code, address, kind, message, level))
+        if len(self._codes) > 300 or len(self.handed) > 300:
+            # Forget emails that are too old to be looked at again, so a
+            # service that runs for weeks does not keep every one it ever saw.
+            current = {f"{m.account}:{m.id}" for m in messages}
+            self._codes = {key: value for key, value in self._codes.items() if key in current}
+            self.handed &= current
         # A sender that fits the site wins, then a code over a link, then the newest email.
         found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
         return found

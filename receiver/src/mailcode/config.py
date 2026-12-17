@@ -51,7 +51,31 @@ def load() -> dict:
     if not config.get("token"):
         config["token"] = secrets.token_urlsafe(32)
         save(config)
+    _remember_version()
     return config
+
+
+# The file's last change as this process saw it, to notice a change made by
+# someone else (python -m mailcode.signin while the service runs).
+_seen_version = None
+
+
+def _version():
+    try:
+        stat = CONFIG_FILE.stat()
+        return (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None
+
+
+def _remember_version() -> None:
+    global _seen_version
+    _seen_version = _version()
+
+
+def changed_elsewhere() -> bool:
+    """Has config.json been changed by another program since this one last read or wrote it?"""
+    return _seen_version is not None and _version() != _seen_version
 
 
 def save(config: dict) -> None:
@@ -60,6 +84,7 @@ def save(config: dict) -> None:
     # Written in one step (a cut-off save never leaves a broken file); on a Mac
     # the file is readable by this user only.
     write_safely(CONFIG_FILE, json.dumps(config, indent=2))
+    _remember_version()
 
 
 def token_file(kind: str, name: str) -> Path:

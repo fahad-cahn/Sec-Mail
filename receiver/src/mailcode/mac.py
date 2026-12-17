@@ -118,7 +118,17 @@ def register_helper() -> list[str]:
 
 def unregister_helper() -> None:
     for folder in [*BROWSER_FOLDERS.values(), *FIREFOX_FOLDERS.values()]:
-        (support_folder() / folder / "NativeMessagingHosts" / f"{HOST_NAME}.json").unlink(missing_ok=True)
+        hosts = support_folder() / folder / "NativeMessagingHosts"
+        (hosts / f"{HOST_NAME}.json").unlink(missing_ok=True)
+        # Folders the installer made for a browser that is not there (Chrome and
+        # Edge are always prepared) go too, but only when they are empty.
+        for empty in (hosts, hosts.parent, hosts.parent.parent if "/" in folder else None):
+            if empty is None or empty == support_folder():
+                continue
+            try:
+                empty.rmdir()
+            except OSError:
+                break  # not empty, or not there: leave it and everything above it
 
 
 # ---- Starting at login --------------------------------------------------------------

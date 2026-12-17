@@ -80,7 +80,10 @@ $venvPython = Join-Path $receiver '.venv\Scripts\python.exe'
 if (Test-Path $venvPython) {
     # The environment still points at the Python it was made from; if that
     # Python was uninstalled since, build the environment again.
+    # (Errors from these checks are expected; PowerShell 5.1 would stop on them.)
+    $ErrorActionPreference = 'Continue'
     & $venvPython -c 1 2>$null
+    $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Mailcode''s Python environment is broken (its Python was removed). Building it again.'
         Remove-Item -Recurse -Force (Join-Path $receiver '.venv')
@@ -106,9 +109,18 @@ if (-not (Test-Path $venvPython)) {
     & $program @first -m venv (Join-Path $receiver '.venv')
     if (-not (Test-Path $venvPython)) { throw 'Could not create Mailcode''s Python environment.' }
 }
-'Installing Mailcode''s Python packages (this can take a minute the first time)...'
-& $venvPython -m pip install --quiet --disable-pip-version-check -e $receiver
-if ($LASTEXITCODE -ne 0) { throw 'Installing the Python packages failed. Check your internet connection and run this again.' }
+# Already installed from this folder, with the same package list: nothing to
+# download, so running this again also works without internet.
+$ErrorActionPreference = 'Continue'
+& $venvPython -m mailcode.installed check $receiver 2>$null
+$alreadyInstalled = $LASTEXITCODE -eq 0
+$ErrorActionPreference = 'Stop'
+if (-not $alreadyInstalled) {
+    'Installing Mailcode''s Python packages (this can take a minute the first time)...'
+    & $venvPython -m pip install --quiet --disable-pip-version-check -e $receiver
+    if ($LASTEXITCODE -ne 0) { throw 'Installing the Python packages failed. Check your internet connection and run this again.' }
+    & $venvPython -m mailcode.installed mark $receiver
+}
 
 # --- 2. The helper Chrome and Edge start for the extension
 # An extension loaded from a folder gets its ID from that folder's path, the

@@ -45,6 +45,7 @@ def _answering(handle):
 
     def wrapped(self):
         try:
+            self.finder.take_up_changes()
             handle(self)
         except ConnectionError:
             raise  # the browser went away; nothing to answer
@@ -366,9 +367,12 @@ def main() -> None:
     def keep_watching():
         # "Watch all the time": keep the readers going, at their slow pace, while nobody is waiting.
         while True:
+            for _ in range(5):
+                # A mailbox added with python -m mailcode.signin is picked up within seconds.
+                Handler.finder.take_up_changes()
+                time.sleep(3)
             if Handler.finder.config.get("always_watch"):
                 Handler.finder.wake(30, waiting=False)
-            time.sleep(15)
 
     threading.Thread(target=keep_watching, daemon=True).start()
     names = ", ".join(a["name"] for a in config["accounts"]) or "none yet (run mailcode.signin)"
