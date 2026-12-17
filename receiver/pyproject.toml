@@ -1,6 +1,6 @@
 [project]
 name = "mailcode"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local service that finds fresh sign-in codes in your mailboxes"
 requires-python = ">=3.11"
 dependencies = [

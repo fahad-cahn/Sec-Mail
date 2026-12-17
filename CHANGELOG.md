@@ -2,6 +2,15 @@
 
 The newest version is at the top.
 
+## 1.0.1
+
+- A box that is only called "code" (a meeting code such as Google Meet's,
+  a gift or product code) gets Mailcode's button only when the page itself
+  says a code was sent to you. Boxes clearly named for one-time codes are
+  unchanged.
+- Meeting, join, link, licence, order and similar boxes are never taken for
+  code boxes.
+
 ## 1.0.0
 
 Mailcode's first full release: it runs on Windows and Mac, in Chrome, Edge,

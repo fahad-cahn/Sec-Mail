@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mailcode",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Gets the sign-in code a site just emailed you and copies it, so you never have to open your inbox.",
   "icons": {
     "16": "icons/16.png",

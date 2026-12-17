@@ -38,7 +38,7 @@
   // Names that might mean it.
   const WEAK = /code|\bpin\b|token/i;
   const UNWANTED =
-    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt|cvc|cvv|csc|card|cc.?(num|exp|sec)|password|passwort|kennwort/i;
+    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt|cvc|cvv|csc|card|cc.?(num|exp|sec)|password|passwort|kennwort|meeting|meet|join|room|link|url|invit|course|license|licence|product.?key|serial|activation.?key|redeem|tracking|order|booking.?(ref|code)|confirmation.?number|flight|seat/i;
 
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
@@ -189,9 +189,13 @@
         const label = labelOf(el);
         return pattern.test(label) && !notACodeField(el);
       });
+    // A box that only says "code" (a meeting code, a gift code, a product key)
+    // counts only when the page itself says a code was sent to you.
     const field =
       named(STRONG, inputs) ??
-      named(WEAK, inputs.filter((el) => el.type !== "password" && !el.closest('[role="search"], search')));
+      (pageAsksForCode()
+        ? named(WEAK, inputs.filter((el) => el.type !== "password" && !el.closest('[role="search"], search')))
+        : undefined);
     if (field) return { field };
 
     // Nothing names the field. On a short page that talks about an emailed
