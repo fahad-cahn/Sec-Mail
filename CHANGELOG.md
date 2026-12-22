@@ -2,6 +2,13 @@
 
 The newest version is at the top.
 
+## Next version
+
+- Fixed: a code such as ABCDE-FGHIJ or AB12-3456 could be read as only one half of it.
+- More kinds of codes are found: groups joined by hyphens inside a sentence
+  (AB12-CD34), small or mixed letters (x7k2p9, aB3xY9), one character at a time
+  (1 2 3 4, 1-2-3-4-5-6, A B C 1 2 3), four characters (A1B2) and nine digits.
+
 ## 1.1.0
 
 Mailcode's button now only appears where a code was really sent to you by email.

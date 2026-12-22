@@ -100,6 +100,54 @@ class FindCode(unittest.TestCase):
         self.check(None, "Weekly news", body)
 
 
+class LessCommonStyles(unittest.TestCase):
+    def test_groups_joined_by_hyphens_are_read_whole(self):
+        for shown in ["ABCDE-FGHIJ", "ABCD-EFGH", "AB12-CD34", "ABC-123", "AB12-3456", "A1B2-C3D4-E5F6", "a1b2-c3d4", "12345-67890"]:
+            code = shown.replace("-", "")
+            for body in [f"Your verification code is {shown}.", f"Your verification code:\n{shown}\nThanks"]:
+                self.assertEqual(find_code("Your code", body), code, body)
+            self.assertEqual(find_code(f"Your code: {shown}", "It expires soon."), code, shown)
+        self.assertEqual(find_code("Sign in", "Enter code ABC-123 to continue"), "ABC123")
+        self.assertEqual(find_code("AB12-CD34 is your verification code", "Hello"), "AB12CD34")
+
+    def test_never_half_a_code(self):
+        for body in ["Use AB12-3456 as the code", "The code 12345-67890 is needed", "Use ABCD-1234 as the code", "Your password: ABCDE-FGHIJ"]:
+            self.assertIn(find_code("Sign in", body), (None, "AB123456", "ABCD1234", "1234567890", "ABCDEFGHIJ"), body)
+
+    def test_small_and_mixed_letters(self):
+        for code in ["a1b2c3", "aB3xY9", "x7k2p9", "ab1234"]:
+            self.assertEqual(find_code("Your code", f"Your verification code is {code}. Thanks"), code)
+            self.assertEqual(find_code("Your code", f"Your verification code:\n{code}\n"), code)
+        self.assertEqual(find_code("Sign in", "Use the code below to sign in.\n\nx7k2p9\n\nThanks"), "x7k2p9")
+
+    def test_one_character_at_a_time(self):
+        for shown in ["1 2 3 4", "4 8 2 9", "1-2-3-4-5-6", "A B C 1 2 3", "4 8 2 9 1 3 7 5"]:
+            code = shown.replace(" ", "").replace("-", "")
+            self.assertEqual(find_code("Your code", f"Your verification code is:\n{shown}\n"), code)
+        self.assertEqual(find_code("Sign in", "Enter this code to sign in\n\n4 8 2 9\n"), "4829")
+
+    def test_four_characters_and_nine_digits(self):
+        self.assertEqual(find_code("Your code", "Your code is: A1B2"), "A1B2")
+        self.assertEqual(find_code("Your code", "Your verification code:\n123456789\n"), "123456789")
+
+    def test_ordinary_mail_has_no_code(self):
+        for subject, body in [
+            ("Hello", "Your code is ready and we will send it soon."),
+            ("Hello", "Your code is: valid for 10minutes only"),
+            ("Your account", "Your password was changed.\nUsername:\njohn99\nBye"),
+            ("Verify", "Verify your address.\n1 2 3 4\nNext page"),
+            ("Trip", "Your booking code: ab12cd\nHave a nice flight"),
+            ("Problem", "It stopped with error code: x80f12 yesterday"),
+            ("Sale", "Use code SAVE-2026 at checkout for 20% off"),
+            ("Shop news", "Your discount is here. Code: a1b2c3"),
+            ("Order", "Verify your order number:\n123456789\nThanks"),
+            ("Password reset", "Verify it was you, or call us:\n555-123-4567\nThanks"),
+            ("Read this", "Our code follows COVID-19 rules and is up-to-date"),
+            ("Password", "Never share your password.\nWELL-KNOWN advice from html5 fans"),
+        ]:
+            self.assertIsNone(find_code(subject, body), body)
+
+
 class FindLink(unittest.TestCase):
     def test_html_sign_in_button(self):
         html = (

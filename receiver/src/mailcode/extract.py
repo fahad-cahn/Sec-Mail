@@ -148,18 +148,76 @@ _DIGITS = re.compile(
 
 # A letters-and-digits code is only trusted right after a word for "code".
 _AFTER_KEYWORD = re.compile(
-    r"(?i)(?:code|otp|pin|password)(\s+is\b|\s*[:：])?\s*([A-Za-z0-9]{5,10})\b"
+    r"(?i)(?:code|otp|pin|password)(\s+is\b|\s*[:：])?\s*([A-Za-z0-9]{5,10})\b(?!-[A-Za-z0-9])"
 )
 
 # "MQXMGD is your verification code": the one form where a code made of
 # capital letters only is certain enough to take.
 _IS_YOUR = re.compile(
-    r"(?<![\w-])([A-Z0-9]{4,10})\s+(?i:is|ist|est|es)\s+(?i:your|ihr|dein|votre|tu|su)\b"
+    r"(?<![\w-])([A-Z0-9]{4,10}|[A-Z0-9]{3,5}(?:-[A-Z0-9]{3,5}){1,4})\s+(?i:is|ist|est|es)\s+(?i:your|ihr|dein|votre|tu|su)\b"
     r"[^.\n]{0,40}?(?i:code|pin|otp|passcode)"
 )
 
-# A line holding nothing but 5 to 8 capitals/digits, or two groups joined by a hyphen (ABC-123).
-_ALONE = re.compile(r"(?m)^[ \t]*([A-Z0-9]{5,8}|[A-Z0-9]{3,4}-[A-Z0-9]{3,4})[ \t]*$")
+# A line holding nothing but 5 to 8 capitals/digits, or groups joined by hyphens (ABC-123, ABCDE-FGHIJ).
+_ALONE = re.compile(r"(?m)^[ \t]*([A-Z0-9]{5,8}|[A-Z0-9]{3,5}(?:-[A-Z0-9]{3,5}){1,4})[ \t]*$")
+
+# The less common styles below are only trusted right after "code is", "code:"
+# or "code", or alone on a line: one character at a time (1 2 3 4, A-1-B-2),
+# groups joined by hyphens (AB12-CD34), small letters (x7k2p9), four
+# characters (A1B2) and nine digits.
+_SPREAD = r"[A-Za-z0-9](?: [A-Za-z0-9]){3,7}(?! [A-Za-z0-9]\b)|[A-Za-z0-9](?:-[A-Za-z0-9]){3,7}"
+_GROUPS = r"[A-Za-z0-9]{3,5}(?:-[A-Za-z0-9]{3,5}){1,4}"
+_RARE_AFTER_KEYWORD = re.compile(
+    r"(?i)(?:code|otp|pin)(\s+(?:is|ist|lautet|est|es)\b\s*[:：]?|\s*[:：])?\s*(?<![a-z0-9])"
+    rf"({_SPREAD}|{_GROUPS}|[a-z0-9]{{4,10}})(?![\w@/%]|-\w|[.,:]\w)"
+)
+_RARE_ALONE = re.compile(rf"(?m)^[ \t]*({_SPREAD}|{_GROUPS}|[A-Za-z0-9]{{4,10}})[ \t]*$")
+_DURATION = re.compile(r"(?i)\d+(?:st|nd|rd|th|am|pm|x|s|secs?|seconds?|m|mins?|minutes?|minuten|h|hrs?|hours?|stunden|days?|tage)")
+# Emails that sell something, and codes that are labelled as another kind.
+_SHOPPING = re.compile(r"(?i)% ?off\b|at checkout|promo|discount|coupon|voucher|gutschein|rabatt|gift ?card")
+_LABELLED_CODE = re.compile(
+    r"(?i)(?:booking|reservation|product|item|error|status|reference|order|tracking|invit\w*|referral|"
+    r"licen[cs]e|serial|source|qr|bar|sort|swift|tax|class|meeting|customer|zip|postal|post|area|country)"
+    r"\s*-?\s*code\W{0,4}$"
+)
+
+
+def _rare_code(raw: str, said: bool, alone: bool) -> str | None:
+    """`raw` as a code when it is written in one of the less common styles, or None.
+
+    `said`: "code is" or "code:" comes right before it. `alone`: it has a line to itself.
+    """
+    code = re.sub(r"[ \-]", "", raw)
+    groups = re.split(r"[ \-]", raw)
+    letters, digits = bool(re.search(r"[A-Za-z]", code)), bool(re.search(r"\d", code))
+    capitals = code == code.upper()
+    # How often it changes between letters and digits: x7k2p9 does all the
+    # time, a name such as john99 only once.
+    changes = len(re.findall(r"(?<=\d)[A-Za-z]|(?<=[A-Za-z])\d", code))
+
+    if len(groups) > 1 and all(len(group) == 1 for group in groups):
+        if not digits or not capitals:
+            return None
+        counting = code.isdigit() and all(int(b) - int(a) == 1 for a, b in zip(code, code[1:]))
+        return code if said or (alone and not counting) else None  # "1 2 3 4" alone may be page numbers
+
+    if len(groups) > 1:
+        if not letters:
+            # 12345-67890, but not a phone or card number.
+            return code if said and len(groups) <= 3 and len({len(g) for g in groups}) == 1 and len(groups[0]) >= 4 else None
+        if not digits:
+            return code if said and capitals and len({len(g) for g in groups}) == 1 else None
+        return code if capitals or ((said or alone) and changes >= 2) else None
+
+    if not letters:
+        return code if len(code) == 9 and (said or alone) else None
+    if not digits or _DURATION.fullmatch(code):
+        return None
+    if len(code) == 4:
+        return code if capitals and (said or (alone and changes >= 2)) else None
+    if capitals:
+        return None  # the usual style, handled with the others
+    return code if said or (alone and changes >= 2) else None
 # Capitalised words that sit alone on a line in ordinary emails.
 _CAPITAL_WORDS = {
     "HELLO", "NOTICE", "NOTE", "IMPORTANT", "WARNING", "URGENT", "VERIFY", "LOGIN", "SIGNIN",
@@ -218,6 +276,12 @@ def _candidates(text: str, in_subject: bool, whole: str = "") -> list[tuple[int,
         raw = match.group(1)
         if re.search(r"\d[ \-]$", text[max(0, start - 2) : start]):
             continue  # the tail of a longer number, such as a phone number
+        if re.search(r"\d[A-Za-z]*-$", text[max(0, start - 8) : start]) or re.match(
+            r"-(?:[A-Z]{2,}\b|[A-Za-z]*\d)", text[end : end + 12]
+        ):
+            continue  # one half of a longer code, such as AB12-3456
+        if len(match.group(1)) < 6 and re.search(r"(?<![A-Za-z])[A-Z]{3,}-$", text[max(0, start - 8) : start]):
+            continue  # the same with letters in front, ABCD-1234; "G-553201" is a prefix and stays
         code = re.sub(r"\D", "", raw)
         distance = _distance(start, end, keywords)
         own_line = _own_line(text, start, end)
@@ -249,7 +313,27 @@ def _candidates(text: str, in_subject: bool, whole: str = "") -> list[tuple[int,
         found.append((7 + (5 if in_subject else 0), match.start(2), token))
 
     for match in _IS_YOUR.finditer(text):
-        found.append((9 + (5 if in_subject else 0), match.start(1), match.group(1)))
+        token = match.group(1).replace("-", "")
+        if token != match.group(1) and token.isdigit():
+            continue  # split digits are handled above
+        found.append((9 + (5 if in_subject else 0), match.start(1), token))
+
+    if not _SHOPPING.search(whole):
+        for match in _RARE_AFTER_KEYWORD.finditer(text):
+            code = _rare_code(match.group(2), said=bool(match.group(1)), alone=False)
+            if code and not _LABELLED_CODE.search(text[max(0, match.start() - 30) : match.start() + 4]):
+                found.append((10 + (5 if in_subject else 0), match.start(2), code))
+        for match in _RARE_ALONE.finditer("" if in_subject else text):
+            code = _rare_code(match.group(1), said=False, alone=True)
+            before = text[max(0, match.start(1) - 40) : match.start(1)]
+            near = 40 if code and code.isdigit() else 120
+            if (
+                code
+                and _distance(match.start(1), match.end(1), keywords) <= near
+                and not _LABELLED_CODE.search(before)
+                and not _OTHER_NUMBER.search(before)
+            ):
+                found.append((7, match.start(1), code))
 
     # A code of capital letters (with or without digits) standing alone on a
     # line, close to a word for "code": how Booking.com, Slack and others show it.
@@ -257,7 +341,7 @@ def _candidates(text: str, in_subject: bool, whole: str = "") -> list[tuple[int,
     alone = [] if _PROMO.search(whole) else _ALONE.finditer(text)
     for match in alone:
         token = match.group(1)
-        if token.isdigit() or token in _CAPITAL_WORDS:
+        if token.replace("-", "").isdigit() or token in _CAPITAL_WORDS:
             continue
         # A real word (a brand name, a heading) shows up elsewhere in normal
         # writing; a random code only ever appears in capitals.
