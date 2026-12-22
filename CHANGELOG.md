@@ -2,8 +2,17 @@
 
 The newest version is at the top.
 
-## Next version
+## 1.2.0
 
+- Fixed: adding a Gmail or Outlook mailbox, or "Sign in again", failed at once.
+- A mailbox that only lost its connection for a moment says "Trying again". It
+  no longer asks you to sign in again or puts a **!** on the icon.
+- Sign-in pages and emails are understood in Spanish, French, Portuguese, Italian,
+  Dutch, Turkish, Polish, Russian, Arabic, Japanese, Chinese and Korean too.
+- "Press the button for me" never presses on banks, payment companies, or pages
+  that pay or transfer money. The code is still filled in.
+- Fixed: pressing "Save and test" in the settings right after opening them could
+  save the wrong address for the service.
 - Fixed: a code such as ABCDE-FGHIJ or AB12-3456 could be read as only one half of it.
 - More kinds of codes are found: groups joined by hyphens inside a sentence
   (AB12-CD34), small or mixed letters (x7k2p9, aB3xY9), one character at a time

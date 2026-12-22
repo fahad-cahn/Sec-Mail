@@ -82,7 +82,7 @@ Your own Azure app can be used the same way with
 - Mailbox access is read-only for the Google and Microsoft sign-ins (`gmail.readonly`, `Mail.Read`). A mailbox added with an app password is opened read-only too, but the password itself would allow more, so it is saved encrypted with Windows' own protection for your user account. The Google and Microsoft sign-ins are saved the same way.
 - Everything private is in `receiver/data/` (never uploaded): the token and the mailbox sign-ins. A program running as you can still have Windows decrypt them, so keep the folder on your own computer.
 - A verify link is never opened by itself, and one from a sender that is not the page's own site (or a sender you trusted) is only offered when you ask for it.
-- **Press the button for me** is off unless you switch it on. It clicks only after a code from the page's own site was filled in, only a button whose words mean verify or continue, and only when there is exactly one such button; never Resend, Cancel or Back.
+- **Press the button for me** is off unless you switch it on. It clicks only after a code from the page's own site was filled in, only a button whose words mean verify or continue, and only when there is exactly one such button; never Resend, Cancel or Back. It never clicks on a bank's or payment company's site, or on a page that says it pays or transfers money (a best effort, by the site's name and the page's words).
 - Problems are written to `receiver/data/mailcode.log`; codes, email text and site names are never logged.
 - To take access back: remove the mailbox in the settings. For Outlook also Microsoft account → Privacy → Apps and services; for Gmail delete the app password in your Google account.
 

@@ -85,15 +85,20 @@ def text_links(text: str) -> list[tuple[str, str]]:
 _VERIFY = re.compile(
     r"(?i)verify|verification|confirm|activate|validate|complete (?:your )?(?:registration|sign[ -]?up)"
     r"|bestätigen|best%C3%A4tigen|verifizieren|aktivieren|freischalten"
+    r"|verificar|verifica|vérifier|activar|ativar|activer|attiva|bevestig|doğrula|onayla|zweryfikuj|potwierdź"
+    r"|подтверд|активир|تأكيد|تحقق|تفعيل|認証|確認する|验证|驗證|确认|激活|인증"
 )
 # A link that signs you in ("Sign in to Example", a magic link).
 _SIGN_IN = re.compile(
     r"(?i)sign[ -]?in|log[ -]?in|magic|authenticate|continue to|anmelden|einloggen"
+    r"|iniciar sesión|iniciar sessão|se connecter|accedi|inloggen|giriş yap|zaloguj|войти|تسجيل الدخول|ログイン|登录|登入|로그인"
 )
 _NOT_SIGN_IN = re.compile(
     r"(?i)unsubscribe|preferences|privacy|terms|help|support|contact|view (?:in|this|online)"
     r"|browser|abmelden|abbestellen|datenschutz|impressum|report|didn.?t|wasn.?t|not you"
     r"|secure your|reset|change your password|settings|learn more|app ?store|google ?play"
+    r"|darse de baja|cancelar (?:la )?suscripción|désabonner|désinscrire|descadastrar|disiscri|afmelden|abonelik|wypisz"
+    r"|отпис|إلغاء الاشتراك|配信停止|退订|退訂|수신거부|privaci|confidentialit|ayuda|aide|ajuda|contraseña|mot de passe|пароль|パスワード|密码|密碼|비밀번호"
 )
 # The same words inside a link's own address, for buttons that are a picture
 # or just say "Click here".
@@ -135,15 +140,21 @@ _LINK = re.compile(r"https?://\S+|www\.\S+|\S+@\S+")
 # Words that say "this email is about a code".
 _KEYWORD = re.compile(
     r"(?i)\b(?:otp|pin|one[- ]time|verification|verify|verifizierung|password|passwort|kennwort)\b"
-    r"|code|código|codice|bestätig"
+    r"|code|c[oó]digo|codice|bestätig|\bkod(?:u|unuz|em)?\b|\bкод(?:а|ом)?\b|رمز|كود"
+    r"|(?:認証|確認|検証|セキュリティ|ログイン|ワンタイム) ?(?:コード|番号|パスワード)"
+    r"|(?:验证|驗證|校验|确认|確認|动态|動態|安全)(?:码|碼)|(?:인증|확인|보안) ?(?:코드|번호)"
 )
 
 # A run of 4 to 8 digits, or 3+3 digits split by a space or hyphen, standing alone.
+# Chinese, Japanese and Korean are written without spaces, so their letters may
+# touch the code (認証コードは482913です); a counting word after it may not (2026年).
+_CJK = r"\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"
 _DIGITS = re.compile(
-    r"(?<![\w.,/#@+€$£])"
+    rf"(?<![^\W{_CJK}])(?<![.,/#@+€$£¥])"
     r"(\d{4}[ \-]\d{4}(?![ \-]?\d)|\d{3}[ \-]\d{3}(?![ \-]\d)|\d{2} \d{2} \d{2}(?! ?\d)"
     r"|\d(?: \d){5}(?! ?\d)|\d{4,8})"
-    r"(?![\w/@%]|[.,:]\d|\s?(?:€|\$|£|USD|EUR|GBP|minutes?\b|minuten\b|min\b|hours?\b|stunden\b|seconds?\b|days?\b))"
+    rf"(?![^\W{_CJK}]|[/@%]|[.,:]\d|\s?[円元원年년月월日일分분秒초時时시人名명件号號]"
+    r"|\s?(?:€|\$|£|USD|EUR|GBP|minutes?\b|minuten\b|min\b|hours?\b|stunden\b|seconds?\b|days?\b))"
 )
 
 # A letters-and-digits code is only trusted right after a word for "code".
@@ -234,12 +245,18 @@ _PROMO = re.compile(
 _OTHER_CODE = re.compile(
     r"(?i)(?:promo(?:tional)?|discount|coupon|voucher|gutschein|rabatt|zip|postal|post|area|"
     r"country|referral|tracking)\s*-?\s*code\W{0,4}$"
+    r"|(?:c[oó]digo|code|codice) (?:postal|promo\w*|de descuento|de desconto|de r[ée]duction|sconto|fiscal\w*)\W{0,4}$"
+    r"|(?:indirim|posta|promosyon) kodu\W{0,4}$|kod (?:pocztowy|rabatowy|promocyjny)\W{0,4}$"
+    r"|(?:промокод|почтовый индекс|код скидки)\W{0,4}$|(?:رمز|كود) (?:الخصم|خصم|البريد\w*|بريدي)\W{0,4}$"
+    r"|(?:优惠|優惠|折扣|邀请|邀請|邮政|郵政)(?:码|碼|编码)\w?\W{0,3}$|(?:クーポン|プロモーション|招待)コード\w?\W{0,3}$"
+    r"|(?:쿠폰|할인|초대) ?코드\w?\W{0,3}$"
 )
 # Numbers that are labelled as something else.
 _OTHER_NUMBER = re.compile(
     r"(?i)(?:order|invoice|bestellung|bestellnummer|rechnung|reference|ref|ticket|tracking|case|"
     r"customer|kunden\w*|tel|phone|fax|©|\(c\)|copyright|request|device|session|transaction|"
-    r"account|konto|member|user|ip)"
+    r"account|konto|member|user|ip|pedido|commande|ordine|sipariş|zamówieni\w*|заказ\w*|factura|facture|fattura|"
+    r"الطلب|注文番号|订单号|訂單編號|주문 ?번호|電話|电话|전화)"
     r"\W{0,3}(?:number|no\.?|nr\.?|id|nummer)?\W{0,4}$"
 )
 
@@ -360,9 +377,14 @@ def _candidates(text: str, in_subject: bool, whole: str = "") -> list[tuple[int,
     return found
 
 
+# Digits as Arabic, Persian and full-width text write them, as a site expects them typed.
+_ASCII_DIGITS = {ord(c): str(i % 10) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹０１２３４５６７８９")}
+
+
 def find_code(subject: str, body: str) -> str | None:
     """The sign-in code in this email, or None when it does not have one."""
-    subject = _LINK.sub(" ", subject or "")
+    subject, body = (subject or "").translate(_ASCII_DIGITS), (body or "").translate(_ASCII_DIGITS)
+    subject = _LINK.sub(" ", subject)
     body = _LINK.sub(" ", (body or "")[:MAX_TEXT])
     # A code laid out one digit per box (a table cell each) arrives as one
     # digit per line: put those back together.

@@ -148,7 +148,46 @@ class LessCommonStyles(unittest.TestCase):
             self.assertIsNone(find_code(subject, body), body)
 
 
+class OtherLanguages(unittest.TestCase):
+    def test_codes(self):
+        for subject, body in [
+            ("Tu código", "Tu código de verificación es 482913. Caduca en 10 minutos."),
+            ("Votre code", "Votre code de vérification est 482913."),
+            ("O seu código", "O seu código de verificação é 482913."),
+            ("Il tuo codice", "Il tuo codice di verifica è 482913."),
+            ("Je code", "Je verificatiecode is 482913."),
+            ("Doğrulama", "Doğrulama kodunuz: 482913"),
+            ("Logowanie", "Twój kod weryfikacyjny to 482913."),
+            ("Вход", "Ваш код подтверждения: 482913. Никому его не сообщайте."),
+            ("رمز التحقق", "رمز التحقق الخاص بك هو 482913"),
+            ("رمز التحقق", "رمز التحقق الخاص بك هو\n٤٨٢٩١٣"),
+            ("認証コード", "認証コードは482913です。10分以内に入力してください。"),
+            ("ログイン", "認証番号\n482913\n© 2026年"),
+            ("验证码", "您的验证码是482913，10分钟内有效。"),
+            ("登入", "您的驗證碼為：482913"),
+            ("인증", "인증번호는 482913입니다. 10분 안에 입력하세요."),
+        ]:
+            self.assertEqual(find_code(subject, body), "482913", body)
+
+    def test_ordinary_mail_has_no_code(self):
+        for subject, body in [
+            ("Oferta", "Usa el código promocional 55555. Código postal 28013."),
+            ("Votre commande", "Commande 4821377 expédiée. Code postal 75001."),
+            ("Скидки", "Промокод 55555 действует до пятницы."),
+            ("セール", "クーポンコード55555で割引。2026年まで。3000円以上"),
+            ("促销", "优惠码55555，满3000元可用。"),
+            ("할인", "쿠폰 코드 55555, 30000원 이상 구매 시"),
+            ("طلبك", "رقم الطلب 4821377 في الطريق"),
+        ]:
+            self.assertIsNone(find_code(subject, body), body)
+
+
 class FindLink(unittest.TestCase):
+    def test_links_in_other_languages(self):
+        for label, kind in [("Verificar correo", "verify"), ("Se connecter", "signin"), ("Подтвердить почту", "verify"), ("ログイン", "signin"), ("验证邮箱", "verify")]:
+            html = f"<a href='https://example.com/baja'>Darse de baja</a><a href='https://example.com/x'>{label}</a>"
+            self.assertEqual(find_link("Hola", read_html(html)[1]), ("https://example.com/x", kind))
+
     def test_html_sign_in_button(self):
         html = (
             "<p>Click the button to sign in to Example.</p>"

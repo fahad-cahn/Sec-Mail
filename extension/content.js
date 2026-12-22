@@ -34,11 +34,11 @@
 
   // Names that clearly mean "one-time code".
   const STRONG =
-    /otp|one.?time|verif|2fa|mfa|two.?factor|passcode|security.?code|auth\w{0,12}.?code|login.?code|sign.?in.?code|confirmation.?code|einmal|bestätigungs/i;
+    /otp|one.?time|verif|2fa|mfa|two.?factor|passcode|security.?code|auth\w{0,12}.?code|login.?code|sign.?in.?code|confirmation.?code|einmal|bestätigungs|c[oó]digo de (acces|seguri|seguran|confirma)|code de (s[ée]curit|connexion|confirmation)|codice (di (sicurezza|conferma|accesso)|monouso)|doğrulama|onay kodu|weryfikac|код (подтверждения|проверки|безопасности)|проверочный|(رمز|كود) (التحقق|التأكيد|الأمان)|認証|確認コード|確認番号|(验证|驗證|校验|动态|動態)(码|碼)|인증 ?(코드|번호)/i;
   // Names that might mean it.
-  const WEAK = /code|\bpin\b|token/i;
+  const WEAK = /code|\bpin\b|token|c[oó]digo|codice|\bkodu?\b|код|رمز|コード|(确认|確認)(码|碼)|코드/i;
   const UNWANTED =
-    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt|cvc|cvv|csc|card|cc.?(num|exp|sec)|password|passwort|kennwort|meeting|meet|join|room|link|url|invit|course|license|licence|product.?key|serial|activation.?key|redeem|tracking|order|booking.?(ref|code)|confirmation.?number|flight|seat/i;
+    /zip|postal|post.?code|promo|coupon|discount|voucher|gift|country|invite|referral|search|captcha|area|plz|gutschein|rabatt|cvc|cvv|csc|card|cc.?(num|exp|sec)|password|passwort|kennwort|meeting|meet|join|room|link|url|invit|course|license|licence|product.?key|serial|activation.?key|redeem|tracking|order|booking.?(ref|code)|confirmation.?number|flight|seat|fiscal|descuento|desconto|sconto|r[ée]duction|indirim|rabat|скидк|промо|индекс|خصم|بريدي|المرور|دعوة|优惠|優惠|折扣|邀请|邀請|密码|密碼|クーポン|招待|パスワード|쿠폰|초대|할인|비밀번호|contraseña|senha|mot de passe|пароль|şifre|hasło|wachtwoord/i;
 
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
@@ -85,12 +85,22 @@
   }
 
   // What a page says when it has just emailed a code.
-  const WORDING =
+  // Further down in English and German; first the same in Spanish, French, Portuguese, Italian, Dutch, Turkish, Polish,
+  // Russian, Arabic, Japanese, Chinese and Korean. (\b only knows plain Latin
+  // letters, so it is not used next to others.)
+  const either = (...patterns) => new RegExp(patterns.map((p) => p.source).join("|"), "i");
+  const CODE_WORDS =
+    /c[oó]digo de (verifica|seguran|seguridad|acces|confirma|un solo uso|uso único)|code de (v[ée]rification|s[ée]curit[ée]|confirmation|connexion)|code [àa] usage unique|codice (di (verifica|sicurezza|conferma|accesso)|monouso)|(verificatie|beveiligings|bevestigings|inlog)code|(doğrulama|onay|güvenlik|giriş) kodu|kod (weryfikacyjny|potwierdzający|bezpieczeństwa|logowania)|код (подтверждения|проверки|безопасности|для входа)|проверочный код|одноразовый код|(رمز|كود) (التحقق|التأكيد|الأمان|الدخول)|(認証|確認|検証|セキュリティ|ログイン|ワンタイム) ?(コード|番号)|(验证|驗證|校验|确认|確認|动态|動態|安全)(码|碼)|(인증|확인|보안) ?(코드|번호)/i;
+  const SENT_WORDS =
+    /(enviamos|enviado|enviada|mandamos) .{0,60}(c[oó]digo|correo|e-?mail|enlace|link)|c[oó]digo .{0,40}(enviado|enviamos)|(revisa|consulta|verifique|verifica|confira) (tu|su|seu|o seu|a sua) (correo|bandeja|e-?mail|caixa)|envoy[ée] .{0,60}(code|e-?mail|courriel|lien)|code .{0,40}envoy[ée]|(consultez|v[ée]rifiez) votre (bo[îi]te|messagerie|e-?mail|courriel)|(inviato|mandato) .{0,60}(codice|e-?mail|link)|codice .{0,40}inviato|controlla la tua (casella|e-?mail|posta)|(code|e-?mail|link) .{0,60}(gestuurd|verzonden|gemaild)|controleer je (e-?mail|inbox)|(kod|e-?posta|bağlantı).{0,60}(gönderdik|gönderildi)|e-?postanızı kontrol|(wysłaliśmy|wysłano) .{0,60}(kod|e-?mail|wiadomość|link)|kod .{0,40}wysłany|sprawdź (swoją )?(skrzynkę|pocztę)|(отправили|отправлен|выслали) .{0,60}(код|письмо|почт)|код .{0,40}(отправлен|выслан)|проверьте .{0,15}почт|(أرسلنا|تم إرسال) .{0,60}(رمز|كود|رسالة|رابط)|تحقق من بريدك|(コード|番号|メール|リンク).{0,40}(送信しました|送信いたしました|お送りしました|送りました)|(已|已经|已經|刚刚)(向|将|將)?.{0,40}(发送|發送|寄出|发至|發至).{0,40}(码|碼|邮|郵|信)|(码|碼|邮件|郵件).{0,20}(已发送|已發送|已寄)|(查看|检查|檢查|查收).{0,10}(邮|郵)|(코드|번호|이메일|메일|링크).{0,40}(보냈습니다|보내드렸|전송했|전송되었|발송했|발송되었)|(이메일|메일|메일함)을? 확인/i;
+  const WORDING_LATIN =
     /(verification|security|confirmation|authentication|login|log-in|sign-?in|one-?time|\d-?digit|unique)\s+(code|pin)|enter (the|your|this)?\s*code|code (we|was|has been) (sent|emailed)|(sent|emailed) (you )?(a|an|the|your)\s+(\w+\s)?code|check your (e-?mail|inbox)|verify (your|it.s)|(verification|confirmation|activation|magic|sign-?in|login) link|click (on )?the link|confirm your e-?mail|sent (you )?an e-?mail|bestätigungslink|bestätigungscode|sicherheitscode|code eingeben|code gesendet|einmalcode/i;
+  const WORDING = either(WORDING_LATIN, CODE_WORDS, SENT_WORDS);
   // Stricter: the page says a code or link was actually sent or emailed to you.
   // "Enter your code" alone is not this: gift-card, redeem and meeting pages say that too.
-  const SENT =
+  const SENT_LATIN =
     /(we('ve| have)?|we just|just) (sent|e-?mailed|mailed)|(sent|e-?mailed) (it )?(to|you)\b|code (we|was|has been|is being) (sent|e-?mailed)|check your (e-?mail|inbox|mail|spam)|(in|to) your (e-?mail|inbox|mailbox)|(sent|e-?mailed) (you )?(a|an|the|your) (\w+ )?(code|link|e-?mail|message)|e-?mail (with|containing) (a|an|the|your) (\w+ )?(code|link)|didn.t (get|receive) (the|an|a|your) (code|e-?mail)|(resend|send again|send another) (the |a |new )?(code|e-?mail)|bestätigungs(link|code)|code gesendet|e-?mail gesendet|posteingang|wir haben (dir|ihnen) .{0,40}(gesendet|geschickt)/i;
+  const SENT = either(SENT_LATIN, SENT_WORDS);
   let sentChecked = 0;
   let sentFound = false;
   function pageSaysSent() {
@@ -161,8 +171,8 @@
   // security key. Such a box is left alone, unless the same part of the page
   // also talks about email (a page that offers both).
   const NOT_EMAILED =
-    /authenticator|auth(entication)? app|(code|number)s? (you see |shown )?(in|from|on) (the|your) (\w+ )?app|in the app|app (on your phone|generates)|totp|google authenticator|microsoft authenticator|authy|text message|sms|sent to your (phone|mobile|number)|ending in \d{2,4}|security key|passkey|backup code|recovery code|authentifizierungs-?app|authenticator-?app|per sms|(shown|displayed|showing|appears?) on (your |the )?(tv|screen|device|console|other device)|on your (tv|smart tv|console|television)|device code|pair(ing)? code|mobile app|phone app|push notification|whatsapp|telegram|call you|phone call|voice call/i;
-  const EMAILED = /e-?mail|inbox|posteingang|@[\w-]+\./i;
+    /authenticator|auth(entication)? app|(code|number)s? (you see |shown )?(in|from|on) (the|your) (\w+ )?app|in the app|app (on your phone|generates)|totp|google authenticator|microsoft authenticator|authy|text message|sms|sent to your (phone|mobile|number)|ending in \d{2,4}|security key|passkey|backup code|recovery code|authentifizierungs-?app|authenticator-?app|per sms|(shown|displayed|showing|appears?) on (your |the )?(tv|screen|device|console|other device)|on your (tv|smart tv|console|television)|device code|pair(ing)? code|mobile app|phone app|push notification|whatsapp|telegram|call you|phone call|voice call|mensaje de texto|mensagem de texto|messaggio di testo|sms-?bericht|aplicaci[óo]n de autenticaci|aplicativo (de )?autenticador|application d.authentification|app di autenticazione|authenticatie-?app|doğrulama uygulama|aplikacj\w+ uwierzytelniając|приложени\S+.{0,20}аутентификат|رسالة نصية|تطبيق المصادقة|短信|簡訊|身份验证器|驗證器|ショートメッセージ|認証アプリ|문자 ?메시지|인증 ?앱/i;
+  const EMAILED = /e-?mail|inbox|posteingang|@[\w-]+\.|correo|courriel|messagerie|posta|poczt|почт|بريد|メール|邮件|邮箱|郵件|信箱|이메일|메일/i;
   // Walk out from the box; the first block that says how the code arrives
   // decides. A dialog that says "the code you see in the app" wins over a page
   // heading further out that says "check your email", and the other way round.
@@ -306,9 +316,29 @@
   // After a code is filled in, click the page's own Verify / Continue button,
   // if the user switched that on and there is exactly one button it could be.
 
-  const PRESS = /verify|continue|confirm|sign.?in|log.?in|submit|next|done|weiter|bestätigen|anmelden|absenden/i;
-  const DONT_PRESS = /resend|send again|send a new|new code|another|different|back|cancel|change|help|skip|erneut|zurück|abbrechen/i;
+  const PRESS = /verify|continue|confirm|sign.?in|log.?in|submit|next|done|weiter|bestätigen|anmelden|absenden|verificar|continuar|confirmar|iniciar sesión|entrar|enviar|siguiente|avançar|vérifier|continuer|confirmer|valider|se connecter|suivant|verifica|continua|conferma|accedi|avanti|verifiëren|doorgaan|bevestigen|inloggen|volgende|doğrula|devam|onayla|giriş|zweryfikuj|kontynuuj|potwierdź|zaloguj|dalej|подтвердить|продолжить|войти|далее|تحقق|متابعة|تأكيد|دخول|التالي|認証|確認|続行|続ける|次へ|ログイン|验证|驗證|确认|继续|繼續|登录|登入|下一步|인증|확인|계속|로그인|다음/i;
+  const DONT_PRESS = /resend|send again|send a new|new code|another|different|back|cancel|change|help|skip|erneut|zurück|abbrechen|reenviar|(volver a|de nuevo).{0,10}enviar|enviar (otro|de nuevo|novamente)|nuevo código|novo código|atrás|volver|voltar|cambiar|alterar|ayuda|ajuda|renvoyer|nouveau code|retour|annuler|changer|modifier|aide|rinvia|di nuovo|nuovo codice|indietro|annulla|cambia|modifica|opnieuw|nieuwe code|terug|annuleren|wijzig|tekrar|yeni kod|geri|iptal|değiştir|ponownie|nowy kod|wstecz|anuluj|zmień|повтор|ещё раз|еще раз|новый код|назад|отмен|измен|إعادة|رمز جديد|رجوع|إلغاء|تغيير|再送|再発行|もう一度|戻る|キャンセル|変更|重新|重发|重發|再次|返回|取消|更改|재전송|재발송|다시|뒤로|취소|변경/i;
   let lastFilled = null; // the field the last code went into
+
+  // Never on a page that moves money: a bank, a payment company, or a step
+  // that says it pays or transfers something. The code is still filled in;
+  // confirming is left to the person.
+  const MONEY_SITE =
+    /bank|banco|banque|(^|[.-])(paypal|stripe|adyen|klarna|wise|revolut|payoneer|skrill|neteller|venmo|cash|squareup|worldpay|checkout|payu|razorpay|paytm|alipay|mollie|coinbase|binance|kraken|bybit|okx|crypto|blockchain|chase|citi|wellsfargo|capitalone|americanexpress|amex|hsbc|barclays|lloyds|natwest|santander|monzo|n26|bbva|ing|acs|3ds|3dsecure|pay|payments?|wallet)([.-]|$)/i;
+  const MONEY_WORDS =
+    /\b(confirm|approve|authori[sz]e|complete|verify|make|finish) (your |the |this |a )?(\w+ )?(payment|purchase|transfer|transaction|withdrawal|payout|order)\b|\bpay (now|[$€£]|\d)|\b(iban|beneficiary|payee|3-?d secure)\b|\b(transfer|payment|withdrawal|transaction) (amount|to|of)\b|amount (to pay|due)|place (your )?order|überweisung|zahlung|bezahlen|transferencia|confirmar (el |o )?(pago|pagamento|compra)|virement|paiement|bonifico|pagamento|betaling|ödeme|havale|płatność|przelew|оплат|платеж|платёж|перевод средств|الدفع|تحويل|支払|振込|決済|支付|付款|转账|轉帳|결제|송금/i;
+  function movesMoney(field, button) {
+    const hosts = [location.hostname, ...(location.ancestorOrigins ?? [])].map((h) => h.replace(/^\w+:\/\//, "").replace(/:\d+$/, ""));
+    if (hosts.some((host) => MONEY_SITE.test(host))) return true;
+    if (MONEY_WORDS.test(`${document.title} ${button.innerText ?? ""} ${button.value ?? ""}`)) return true;
+    let text = "";
+    for (let block = field.parentElement; block; block = block.parentElement) {
+      const here = block.innerText ?? "";
+      if (here.length > 1500) break;
+      text = here;
+    }
+    return MONEY_WORDS.test(text);
+  }
 
   function pressButton(field) {
     let scope = field.form;
@@ -325,6 +355,7 @@
       (button) => !DONT_PRESS.test(label(button)) && ((button.getAttribute("type") === "submit" && scope === field.form) || PRESS.test(label(button))),
     );
     if (wanted.length !== 1) return false; // none, or not sure which: leave it to the user
+    if (movesMoney(field, wanted[0])) return false;
     wanted[0].click();
     return true;
   }

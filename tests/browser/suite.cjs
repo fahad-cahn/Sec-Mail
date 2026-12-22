@@ -77,6 +77,21 @@ const PAGES = {
     <input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px;width:220px">
     <button type="submit">Verify email</button>
     <button type="button" onclick="window.resent = true">Resend code</button></form>`),
+  "/y-es": raw(`<h1>Revisa tu correo</h1><p>Te hemos enviado un código a ana@example.test.</p><label>Código <input id="one" name="c"></label>`),
+  "/y-fr": raw(`<h1>Connexion</h1><p>Nous avons envoyé un code à ana@example.test par e-mail.</p><label>Code de vérification <input id="one" name="c"></label>`),
+  "/y-tr": raw(`<h1>Giriş</h1><p>E-posta adresinize bir kod gönderdik.</p><label>Doğrulama kodu <input id="one" name="c"></label>`),
+  "/y-ru": raw(`<h1>Вход</h1><p>Мы отправили код на вашу почту.</p><label>Код <input id="one" name="c"></label>`),
+  "/y-ar": raw(`<h1>تسجيل الدخول</h1><p>أرسلنا رمز التحقق إلى بريدك الإلكتروني.</p><label>رمز التحقق <input id="one" name="c"></label>`),
+  "/y-ja": raw(`<h1>ログイン</h1><p>確認コードをメールで送信しました。</p><label>確認コード <input id="one" name="c"></label>`),
+  "/y-zh": raw(`<h1>登录</h1><p>验证码已发送至您的邮箱。</p><label>验证码 <input id="one" name="c"></label>`),
+  "/y-ko": raw(`<h1>로그인</h1><p>이메일로 인증번호를 보냈습니다.</p><label>인증번호 <input id="one" name="c"></label>`),
+  "/x-es-postal": raw(`<h1>Dirección</h1><p>Te enviamos un correo con el pedido.</p><label>Código postal <input id="one" name="c"></label>`),
+  "/x-zh-sms": raw(`<h1>登录</h1><p>验证码已通过短信发送。</p><label>验证码 <input id="one" name="c"></label>`),
+  "/x-ja-coupon": raw(`<h1>お支払い</h1><p>確認メールを送信しました。</p><label>クーポンコード <input id="one" name="c"></label>`),
+  "/submit-pay": shell(`<form onsubmit="window.sent = (window.sent || 0) + 1; return false"><p>Confirm your payment of 42.00 to Example Shop.</p>
+    <input id="one" autocomplete="one-time-code"><button type="submit">Confirm</button></form>`),
+  "/submit-es": shell(`<form onsubmit="window.sent = (window.sent || 0) + 1; return false">
+    <input id="one" autocomplete="one-time-code"><button type="button" onclick="window.resent = true">Reenviar código</button><button type="button" onclick="window.sent = (window.sent || 0) + 1">Continuar</button></form>`),
   "/promo": shell(`<form><label>Promo code <input id="one" name="promo_code"></label></form>`),
 };
 
@@ -192,6 +207,7 @@ const only = (...names) => {
 
     // --- Adding a mailbox: the chooser, then an app password against a tiny mail server inside this test
     const imapSockets = new Set();
+    let refuseAll = false; // as if the app password had been taken back
     const imap = net.createServer((socket) => {
       imapSockets.add(socket);
       socket.write("* OK ready\r\n");
@@ -199,7 +215,7 @@ const only = (...names) => {
         for (const line of data.toString().split("\r\n").filter(Boolean)) {
           const [tag, ...rest] = line.split(" ");
           const command = rest.join(" ").toUpperCase();
-          if (command.startsWith("LOGIN") && !line.includes("right-password")) socket.write(`${tag} NO wrong\r\n`);
+          if (command.startsWith("LOGIN") && (refuseAll || !line.includes("right-password"))) socket.write(`${tag} NO wrong\r\n`);
           else if (command.startsWith("CAPABILITY")) socket.write(`* CAPABILITY IMAP4rev1\r\n${tag} OK done\r\n`);
           else if (command.startsWith("LIST")) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n${tag} OK done\r\n`);
           else if (command.startsWith("EXAMINE")) socket.write(`* 0 EXISTS\r\n${tag} OK done\r\n`);
@@ -236,13 +252,27 @@ const only = (...names) => {
     for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     const added = (await options.innerText("#mailboxes")).split("\n").join(" | ");
     check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("app password") && !(await options.isVisible("#addDialog")), added);
-    // The mail server goes away: the mailbox needs attention, and says so.
+    // The mail server is gone for a moment: that passes, so nobody is asked to sign in again.
+    const imapPort = imap.address().port;
     imap.close();
     for (const socket of imapSockets) socket.destroy();
     await sleep(3000);
     await options.reload();
     await tab("mailboxes");
-    for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("Needs attention"); i++) await sleep(300);
+    for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("Trying again"); i++) await sleep(300);
+    const away = (await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: a mail server that cannot be reached is tried again, without asking for a sign-in", away.includes("Trying again") && !away.includes("Sign in again") && !away.includes("Needs attention"), away);
+    check("and the toolbar icon gets no mark for it", (await worker.evaluate(() => chrome.action.getBadgeText({}))) === "");
+    // It is back, but no longer takes the password: now the mailbox needs attention.
+    refuseAll = true;
+    await new Promise((done) => imap.listen(imapPort, "127.0.0.1", done));
+    for (let i = 0; i < 60 && !(await options.innerText("#mailboxes")).includes("Needs attention"); i++) {
+      if (i % 10 === 9) {
+        await options.reload();
+        await tab("mailboxes");
+      }
+      await sleep(300);
+    }
     const broken = (await options.innerText("#mailboxes")).split("\n").join(" | ");
     check("settings: a mailbox that stopped working says so and offers Sign in again", broken.includes("Needs attention") && broken.includes("Sign in again"), broken);
     for (let i = 0; i < 20 && (await worker.evaluate(() => chrome.action.getBadgeText({}))) !== "!"; i++) await sleep(300);
@@ -256,6 +286,8 @@ const only = (...names) => {
     for (let i = 0; i < 30 && (await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     check("settings: and it can be removed again", !(await options.innerText("#mailboxes")).includes("someone@example.test"));
     for (let i = 0; i < 20 && (await worker.evaluate(() => chrome.action.getBadgeText({}))) !== ""; i++) await sleep(300);
+    imap.close();
+    for (const socket of imapSockets) socket.destroy();
     check("the mark goes away once nothing needs attention", (await worker.evaluate(() => chrome.action.getBadgeText({}))) === "");
 
     await tab("pages");
@@ -394,7 +426,7 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
-    for (const [route, what] of [["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"], ["/x-zoom", "a Zoom join box (meeting ID and passcode)"], ["/x-coupon", "a coupon box at checkout"], ["/x-giftcard", "a gift card redeem page"], ["/x-productkey", "a product key box"], ["/x-tv", "a TV sign-in code box"], ["/x-device", "a device-login code box"], ["/x-classroom", "a class code box"], ["/x-pin", "a bank PIN box"], ["/x-token", "an API token box in settings"], ["/x-steam", "a code from a phone app"], ["/x-whatsapp", "a code sent by WhatsApp"], ["/x-push", "a box on a page that only shows a push prompt"], ["/x-invite", "an invite code at sign-up"], ["/x-tracking", "a parcel tracking box"], ["/x-wifi", "a plain code box with no word about sending"], ["/x-backup", "a backup-code box"]]) {
+    for (const [route, what] of [["/x-es-postal", "a Spanish postcode box"], ["/x-zh-sms", "a Chinese text-message code box"], ["/x-ja-coupon", "a Japanese coupon box"], ["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"], ["/x-zoom", "a Zoom join box (meeting ID and passcode)"], ["/x-coupon", "a coupon box at checkout"], ["/x-giftcard", "a gift card redeem page"], ["/x-productkey", "a product key box"], ["/x-tv", "a TV sign-in code box"], ["/x-device", "a device-login code box"], ["/x-classroom", "a class code box"], ["/x-pin", "a bank PIN box"], ["/x-token", "an API token box in settings"], ["/x-steam", "a code from a phone app"], ["/x-whatsapp", "a code sent by WhatsApp"], ["/x-push", "a box on a page that only shows a push prompt"], ["/x-invite", "an invite code at sign-up"], ["/x-tracking", "a parcel tracking box"], ["/x-wifi", "a plain code box with no word about sending"], ["/x-backup", "a backup-code box"]]) {
       await fresh();
       only("site.eml");
       page = await open("http://localhost:8765" + route);
@@ -407,7 +439,7 @@ const only = (...names) => {
       await page.close();
     }
 
-    for (const [route, what] of [["/y-booking", "Booking-style: code sent to an address"], ["/y-microsoft", "Microsoft-style: code emailed to a masked address"], ["/y-plaincode", "a box just called Code after an email was sent"], ["/y-unnamed", "an unnamed box right under 'we sent you a code'"], ["/y-german", "a German page: Code an Ihre E-Mail gesendet"], ["/y-both", "a page offering email or an app, email first"]]) {
+    for (const [route, what] of [["/y-booking", "Booking-style: code sent to an address"], ["/y-microsoft", "Microsoft-style: code emailed to a masked address"], ["/y-plaincode", "a box just called Code after an email was sent"], ["/y-unnamed", "an unnamed box right under 'we sent you a code'"], ["/y-german", "a German page: Code an Ihre E-Mail gesendet"], ["/y-both", "a page offering email or an app, email first"], ["/y-es", "a page in Spanish"], ["/y-fr", "a page in French"], ["/y-tr", "a page in Turkish"], ["/y-ru", "a page in Russian"], ["/y-ar", "a page in Arabic"], ["/y-ja", "a page in Japanese"], ["/y-zh", "a page in Chinese"], ["/y-ko", "a page in Korean"]]) {
       page = await open("http://localhost:8765" + route);
       await sleep(2500);
       const seen = await options.evaluate(async (address) => {
@@ -486,6 +518,17 @@ const only = (...names) => {
     for (let i = 0; i < 20 && !(await page.evaluate(() => window.sent)); i++) await sleep(200);
     check("with the setting, Verify is pressed once and Resend is not", (await page.evaluate(() => window.sent)) === 1 && !(await page.evaluate(() => window.resent)));
     await page.close();
+    for (const [route, presses, what] of [["/submit-es", 1, "a Spanish Continue button is pressed, Resend is not"], ["/submit-pay", 0, "a payment is filled in but never confirmed"]]) {
+      await fresh();
+      only("site.eml");
+      await sleep(3000);
+      page = await open("http://localhost:8765" + route);
+      const filled = await filledWith(page, "640915");
+      await sleep(2000);
+      const [sent, resent] = await page.evaluate(() => [window.sent || 0, Boolean(window.resent)]);
+      check(`with the setting, ${what}`, filled && sent === presses && !resent, `pressed ${sent}`);
+      await page.close();
+    }
     await set({ autoSubmit: false });
 
     // --- A site with its own rule

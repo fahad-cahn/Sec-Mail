@@ -8,6 +8,7 @@ service) and by the `mailcode.signin` command.
 import logging
 import re
 import threading
+import time
 
 import requests
 
@@ -191,8 +192,8 @@ class SignIns:
                     "A sign-in is already open in your browser. Finish it there, or try again in "
                     f"{left // 60} min {left % 60} s if you closed it."
                 )
-            self.state = {"running": True, "kind": kind, "error": None, "added": None}
             self._started = time.time()
+            self.state = {"running": True, "kind": kind, "error": None, "added": None}
         threading.Thread(target=self._run, args=(kind,), daemon=True).start()
 
     def _run(self, kind: str) -> None:

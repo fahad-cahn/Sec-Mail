@@ -25,6 +25,7 @@ import {
   stopService,
   trustedSenders,
   untrustSender,
+  passing,
   updateIfChanged,
 } from "./lib.js";
 
@@ -151,11 +152,11 @@ function showMailboxes(status) {
       const kind = KINDS[status.kinds?.[name]] ?? "Mailbox";
       words.append(element("strong", "", address), element("span", "muted", state === "ok" ? kind : `${kind} · ${state}`));
       // A working mailbox needs no label; only one that needs attention gets one.
-      const pill = element("span", "pill caution", "Needs attention");
+      const pill = element("span", "pill caution", passing(state) ? "Trying again" : "Needs attention");
       pill.hidden = state === "ok";
       // A mailbox whose sign-in ran out is fixed from here with one click.
       const again = element("button", "primary quiet", "Sign in again");
-      again.hidden = state === "ok" || !["gmail", "outlook", "imap"].includes(status.kinds?.[name]);
+      again.hidden = state === "ok" || passing(state) || !["gmail", "outlook", "imap"].includes(status.kinds?.[name]);
       again.addEventListener("click", () => {
         const kindOfBox = status.kinds?.[name];
         if (kindOfBox === "imap") {
@@ -189,6 +190,15 @@ function showMailboxes(status) {
 // `withHelper`: also ask the helper (which starts a small program each time);
 // the regular refresh below only asks the service.
 async function check(withHelper = true) {
+  // First, before the slower helper: saving a form that is not filled in yet
+  // would replace the service's address with the default one.
+  // Not while someone is typing in the form (looked at last, right before writing).
+  const settings = await getSettings();
+  if (!$("connectionForm").contains(document.activeElement)) {
+    $("address").value = settings.address;
+    $("token").value = settings.token;
+  }
+
   if (withHelper) {
     const info = await helper({ cmd: "info" });
     hasHelper = Boolean(info);
@@ -197,12 +207,6 @@ async function check(withHelper = true) {
     if (info) $("autostart").checked = info.autostart;
   }
 
-  // Not while someone is typing in the form.
-  if (!$("connectionForm").contains(document.activeElement)) {
-    const settings = await getSettings();
-    $("address").value = settings.address;
-    $("token").value = settings.token;
-  }
   try {
     const status = await getStatus();
     running = true;
@@ -498,7 +502,7 @@ $("checkAll").addEventListener("click", async () => {
       lines.push(
         state === "ok"
           ? checkLine(true, `${address} can be read`, "Codes sent to this mailbox will be found.")
-          : checkLine(false, `${address} cannot be read`, `${state} Open Mailboxes and click "Sign in again".`),
+          : checkLine(false, `${address} cannot be read`, passing(state) ? `${state} Mailcode keeps trying by itself.` : `${state} Open Mailboxes and click "Sign in again".`),
       );
     }
   }

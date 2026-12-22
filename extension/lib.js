@@ -287,6 +287,11 @@ export const clearHistory = () => chrome.storage.local.set({ history: [] });
 // looks now and then, remembers which mailboxes need attention, and puts a
 // mark on the toolbar icon until they are fixed.
 
+// The internet dropping for a moment, or a mail server having a bad one, passes
+// by itself: that is no reason to ask for a new sign-in.
+export const passing = (state) =>
+  /could not reach|connection to the mail server broke|trying again|with error (429|5\d\d)/i.test(state);
+
 export async function showBadge() {
   const { problems } = await chrome.storage.local.get({ problems: [] });
   await chrome.action.setBadgeBackgroundColor({ color: "#b45309" });
@@ -304,7 +309,7 @@ export async function checkProblems() {
   try {
     const status = await getStatus();
     const problems = Object.entries(status.accounts)
-      .filter(([, state]) => state !== "ok")
+      .filter(([, state]) => state !== "ok" && !passing(state))
       .map(([name]) => status.addresses?.[name] || name);
     await chrome.storage.local.set({ problems });
   } catch {
