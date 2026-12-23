@@ -33,7 +33,7 @@ class SignIn(unittest.TestCase):
         signins = accounts.SignIns({"accounts": []}, mock.Mock())
         hold = threading.Event()
 
-        def abandoned(*_):
+        def abandoned(*_, **__):
             hold.wait(5)
             raise accounts.AccountError("The sign-in was not finished. Try again.")
 
@@ -48,6 +48,31 @@ class SignIn(unittest.TestCase):
             signins.start("outlook")
             self.finish(signins)
         self.assertEqual(signins.state["added"], "ada")
+
+
+    def test_cancel_frees_the_way_and_drops_what_the_old_page_still_brings(self):
+        config = {"accounts": []}
+        signins = accounts.SignIns(config, mock.Mock())
+        self.assertFalse(signins.cancel())
+        hold = threading.Event()
+
+        def finished_late(_):
+            hold.wait(5)
+            return "secret", "late@example.com"
+
+        with mock.patch.object(accounts, "_sign_in_gmail", side_effect=finished_late), \
+                mock.patch.object(accounts, "save_secret") as save, \
+                mock.patch.object(accounts.settings, "save"):
+            signins.start("gmail")
+            self.assertTrue(signins.cancel())
+            self.assertTrue(signins.state["cancelled"])
+            with mock.patch.object(accounts, "_sign_in_outlook", side_effect=accounts.AccountError("second")):
+                signins.start("outlook")  # at once, no waiting
+                hold.set()
+                self.finish(signins)
+            save.assert_not_called()
+        self.assertEqual(config["accounts"], [])
+        self.assertEqual((signins.state["kind"], signins.state["error"]), ("outlook", "second"))
 
 
 class NoMissingNames(unittest.TestCase):

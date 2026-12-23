@@ -34,6 +34,7 @@ from mailcode import firefox
 from mailcode.accounts import AccountError, SignIns, add_with_password
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder, readable
+from mailcode import updates
 from mailcode.practice import page as practice_page
 
 MAX_WAIT = 60
@@ -216,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"removed": True})
             except AccountError as error:
                 self._send(404, {"error": str(error)})
+        elif url.path == "/v1/signin":
+            self._send(200, {"cancelled": self.signins.cancel()})
         else:
             self._send(404, {"error": "not_found"})
 
@@ -371,6 +374,12 @@ def _say(text: str) -> None:
         print(text)
 
 
+def may_restart() -> bool:
+    """Not while someone waits for a code or signs in, and not during a pause, which a restart would end."""
+    finder = Handler.finder
+    return not (finder.paused or time.time() < finder.busy_until or Handler.signins.state["running"])
+
+
 def main() -> None:
     config = settings.load()
     handler = RotatingFileHandler(
@@ -400,6 +409,16 @@ def main() -> None:
                 Handler.finder.wake(30, waiting=False)
 
     threading.Thread(target=keep_watching, daemon=True).start()
+    newer = updates.Watcher("mailcode.server")
+    restarting = threading.Event()
+
+    def restart_when_updated():
+        while not (newer.ready and may_restart()):
+            time.sleep(2)
+        restarting.set()
+        server.shutdown()
+
+    threading.Thread(target=restart_when_updated, daemon=True).start()
     names = ", ".join(a["name"] for a in config["accounts"]) or "none yet (run mailcode.signin)"
     log.info("Started on port %s with mailboxes: %s", config["port"], names)
     _say(f"Mailcode is running on http://127.0.0.1:{config['port']}")
@@ -413,6 +432,11 @@ def main() -> None:
     except Exception:
         log.exception("Mailcode stopped because of an error")
         raise
+    server.server_close()  # gives the port free
+    # A stop that was asked for in the same moment wins.
+    if restarting.is_set() and not (settings.DATA_DIR / "stopped").exists():
+        log.info("A newer version is in the folder: restarting.")
+        updates.start("mailcode.server")
 
 
 if __name__ == "__main__":

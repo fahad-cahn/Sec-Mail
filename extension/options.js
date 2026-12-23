@@ -2,6 +2,7 @@ import {
   DEFAULT_ADDRESS,
   addMailbox,
   addMailboxWithPassword,
+  cancelSignIn,
   checkForUpdate,
   checkProblems,
   clearHistory,
@@ -328,7 +329,8 @@ async function signIn(kind) {
       await sleep(1200);
       status = await getStatus();
     } while (status.signin?.running);
-    if (status.signin?.error) note = status.signin.error;
+    if (status.signin?.cancelled) toast("Sign-in cancelled");
+    else if (status.signin?.error) note = status.signin.error;
     else toast(`Added ${status.addresses?.[status.signin?.added] || status.signin?.added || "the mailbox"}`);
   } catch (error) {
     note = error.message;
@@ -338,6 +340,18 @@ async function signIn(kind) {
   await check();
   $("addNote").textContent = note;
 }
+
+$("cancelSignIn").addEventListener("click", async () => {
+  $("cancelSignIn").disabled = true;
+  try {
+    await cancelSignIn();
+    $("signingIn").hidden = true;
+    $("addNote").textContent = "";
+  } catch (error) {
+    $("addNote").textContent = error.message;
+  }
+  $("cancelSignIn").disabled = false;
+});
 
 $("passwordForm").addEventListener("submit", async (event) => {
   event.preventDefault();

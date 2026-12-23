@@ -29,7 +29,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 from mailcode import config as settings
-from mailcode import typing_out
+from mailcode import typing_out, updates
 
 RECEIVER = Path(__file__).resolve().parents[2]
 ICON_FILE = Path(__file__).with_name("mailcode.ico")
@@ -115,6 +115,7 @@ kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
 kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
 kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
 kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
@@ -233,6 +234,9 @@ class Tray:
         self._show(NIM_ADD)
         user32.SetTimer(self.window, 1, 3000, None)
         # Fails when another program has the shortcut already; the menu then does not mention it.
+        self.newer = updates.Watcher("mailcode.tray")
+        self.busy = False  # the menu is open, or "Copy the newest code" is still looking
+        self.restarting = False
         self.can_type = bool(user32.RegisterHotKey(self.window, 1, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, TYPE_KEY))
 
     def _data(self) -> NOTIFYICONDATA:
@@ -262,6 +266,10 @@ class Tray:
     def _tick(self) -> None:
         """Every three seconds: keep the tooltip true, bring a crashed service
         back, and show a code that arrived for a program outside the browser."""
+        if self.newer.ready and not self.busy and not self.typing:
+            self.restarting = True  # main() starts the new version once this icon is gone
+            user32.DestroyWindow(self.window)
+            return
         self._show(NIM_MODIFY)
         self.ticks += 1
         if self.typing and not self.told_waiting:
@@ -287,6 +295,7 @@ class Tray:
         user32.PostMessageW(self.window, NEWEST_READY, 0, 0)
 
     def _newest_ready(self) -> None:
+        self.busy = False
         item = self.newest or {}
         if item.get("code"):
             self.typed = item.get("key", "")  # the shortcut may still type this one
@@ -356,7 +365,9 @@ class Tray:
         point = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(point))
         user32.SetForegroundWindow(self.window)  # so the menu closes when you click elsewhere
+        self.busy = True  # Windows keeps the timer going while the menu is open
         choice = user32.TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, 0, self.window, None)
+        self.busy = choice == NEWEST
         user32.DestroyMenu(menu)
         if choice == START_STOP:
             if self.is_running:
@@ -410,12 +421,18 @@ class Tray:
 
 def main() -> None:
     # One icon only: a second copy leaves at once.
-    kernel32.CreateMutexW(None, False, "MailcodeTrayIcon")
+    only_one = kernel32.CreateMutexW(None, False, "MailcodeTrayIcon")
     if ctypes.get_last_error() == 183:  # it exists already
         return
-    (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Mailcode means it should run
-    start_service(settings.load()["port"])
-    Tray().run()
+    if "--restarted" not in sys.argv:
+        (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Mailcode means it should run
+    if not stopped_on_purpose():
+        start_service(settings.load()["port"])
+    tray = Tray()
+    tray.run()
+    if tray.restarting:
+        kernel32.CloseHandle(only_one)  # or the new icon would think this one is still here
+        updates.start("mailcode.tray", "--restarted")
 
 
 if __name__ == "__main__":

@@ -146,6 +146,8 @@ export const getStatus = () => ask("/v1/status");
 
 // Opens the browser for the sign-in. Watch getStatus().signin for how it went.
 export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ kind })}`, "POST");
+// Gives up on a sign-in that is still open in the browser.
+export const cancelSignIn = () => ask("/v1/signin", "DELETE");
 // A mailbox signed in with its address and an app password (Gmail without a
 // registered app, or any other provider). `host` is only needed for "other".
 export const addMailboxWithPassword = (address, password, host = "") =>

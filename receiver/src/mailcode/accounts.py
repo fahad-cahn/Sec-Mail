@@ -8,7 +8,6 @@ service) and by the `mailcode.signin` command.
 import logging
 import re
 import threading
-import time
 
 import requests
 
@@ -75,11 +74,12 @@ def _sign_in_outlook(config: dict) -> tuple[str, str]:
     return cache.serialize(), result.get("id_token_claims", {}).get("preferred_username", "")
 
 
-def add(kind: str, config: dict, name: str | None = None) -> dict:
+def add(kind: str, config: dict, name: str | None = None, cancelled=lambda: False) -> dict:
     """Sign in to a mailbox and save it. Blocks until the browser sign-in is done.
 
     Returns the new entry of the account list. Signing in again to a mailbox
     that is already there replaces its sign-in instead of adding it twice.
+    When `cancelled()` is true by the time the sign-in is done, nothing is saved.
     """
     if kind not in ("gmail", "outlook"):
         raise AccountError(f"Unknown kind of mailbox '{kind}'.")
@@ -96,6 +96,8 @@ def add(kind: str, config: dict, name: str | None = None) -> dict:
             log.exception("Sign-in to %s failed", kind)
         raise AccountError("The sign-in was not finished. Try again.") from error
 
+    if cancelled():
+        raise AccountError("The sign-in was cancelled.")
     address = address.lower()
     existing = next(
         (a for a in config["accounts"] if a["type"] == kind and address and a.get("address") == address),
@@ -181,29 +183,47 @@ class SignIns:
         self._config = config
         self._on_change = on_change  # called after the account list changed
         self._lock = threading.Lock()
-        self._started = 0.0
+        self._attempt = 0  # goes up with every start and cancel; an older attempt no longer counts
         self.state = {"running": False, "kind": None, "error": None, "added": None}
 
     def start(self, kind: str) -> None:
         with self._lock:
             if self.state["running"]:
-                left = max(10, int(self._started + SIGN_IN_SECONDS - time.time()))
                 raise AccountError(
-                    "A sign-in is already open in your browser. Finish it there, or try again in "
-                    f"{left // 60} min {left % 60} s if you closed it."
+                    "A sign-in is already open in your browser. Finish it there, or press Cancel first if you closed it."
                 )
-            self._started = time.time()
+            self._attempt += 1
+            attempt = self._attempt
             self.state = {"running": True, "kind": kind, "error": None, "added": None}
-        threading.Thread(target=self._run, args=(kind,), daemon=True).start()
+        threading.Thread(target=self._run, args=(kind, attempt), daemon=True).start()
 
-    def _run(self, kind: str) -> None:
+    def cancel(self) -> bool:
+        """Give up on the open sign-in. Returns False when there was none.
+
+        Google's and Microsoft's libraries cannot be interrupted: they go on
+        listening until their time is up. Whatever they still bring is dropped.
+        """
+        with self._lock:
+            if not self.state["running"]:
+                return False
+            self._attempt += 1
+            self.state = {"running": False, "kind": self.state["kind"], "error": None, "added": None, "cancelled": True}
+        log.info("Sign-in cancelled.")
+        return True
+
+    def _finish(self, attempt: int, **state) -> None:
+        with self._lock:
+            if attempt == self._attempt:
+                self.state = {"running": False, "error": None, "added": None, **state}
+
+    def _run(self, kind: str, attempt: int) -> None:
         try:
-            entry = add(kind, self._config)
+            entry = add(kind, self._config, cancelled=lambda: attempt != self._attempt)
             self._on_change()
             log.info("Mailbox added: %s (%s)", entry["name"], kind)
-            self.state = {"running": False, "kind": kind, "error": None, "added": entry["name"]}
+            self._finish(attempt, kind=kind, added=entry["name"])
         except AccountError as error:
-            self.state = {"running": False, "kind": kind, "error": str(error), "added": None}
+            self._finish(attempt, kind=kind, error=str(error))
         except Exception:
             log.exception("Adding a mailbox failed")
-            self.state = {"running": False, "kind": kind, "error": "Something went wrong (see mailcode.log).", "added": None}
+            self._finish(attempt, kind=kind, error="Something went wrong (see mailcode.log).")

@@ -2,6 +2,15 @@
 
 The newest version is at the top.
 
+## 1.3.1
+
+- Mailcode's service and the icon near the clock restart by themselves when a new
+  version is in the folder, as the extension already did. The new version is tried
+  first; if it does not load, the running one carries on. (On a Mac the service
+  does this; the menu-bar icon still needs a restart.)
+- A sign-in you did not finish can be cancelled in the settings, so you can try
+  again at once.
+
 ## 1.3.0
 
 - When no code is found, the popup shows the emails of the last 10 minutes, so

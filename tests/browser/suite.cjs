@@ -252,6 +252,36 @@ const only = (...names) => {
     for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     const added = (await options.innerText("#mailboxes")).split("\n").join(" | ");
     check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("app password") && !(await options.isVisible("#addDialog")), added);
+    // A sign-in that was opened but never finished can be cancelled. The service's answers
+    // are made up here, so no real sign-in page opens.
+    await tab("mailboxes");
+    await options.evaluate(() => {
+      const real = window.fetch.bind(window);
+      let signin = { running: false, kind: null, error: null, added: null };
+      window.asked = [];
+      window.fetch = async (url, how = {}) => {
+        const answer = (body) => new Response(JSON.stringify(body), { status: 200 });
+        if (/v1\/mailboxes\?kind=outlook/.test(url)) {
+          signin = { ...signin, running: true, kind: "outlook" };
+          return answer({ started: true });
+        }
+        if (/v1\/signin/.test(url)) {
+          window.asked.push(how.method);
+          signin = { ...signin, running: false, cancelled: true };
+          return answer({ cancelled: true });
+        }
+        const response = await real(url, how);
+        return /v1\/status/.test(url) ? answer({ ...(await response.json()), signin }) : response;
+      };
+    });
+    await options.click("#addMailbox");
+    await options.click("#chooseOutlook");
+    await options.waitForSelector("#cancelSignIn", { timeout: 5000 });
+    await options.screenshot({ path: path.join(SHOTS, "options-signing-in.png") });
+    await options.click("#cancelSignIn");
+    await options.waitForFunction(() => !document.querySelector("#addMailbox").disabled, null, { timeout: 8000 }).catch(() => {});
+    check("settings: an unfinished sign-in can be cancelled and another one started", (await options.isEnabled("#addMailbox")) && !(await options.isVisible("#signingIn")) && (await options.innerText("#addNote")) === "" && (await options.evaluate(() => window.asked.join())) === "DELETE");
+
     // The mail server is gone for a moment: that passes, so nobody is asked to sign in again.
     const imapPort = imap.address().port;
     imap.close();
