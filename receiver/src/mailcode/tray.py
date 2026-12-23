@@ -7,7 +7,8 @@ it ever stops without being asked to.
 
 It also brings codes to programs outside the browser: "Copy the newest code"
 in the menu, and, when "watch all the time" is switched on in the settings, a
-Windows notice whenever a code arrives that no browser page took.
+Windows notice whenever a code arrives that no browser page took. Ctrl+Alt+O
+types the newest code into the program in front.
 
     pythonw -m mailcode.tray
 
@@ -22,11 +23,13 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from ctypes import wintypes
 from pathlib import Path
 
 from mailcode import config as settings
+from mailcode import typing_out
 
 RECEIVER = Path(__file__).resolve().parents[2]
 ICON_FILE = Path(__file__).with_name("mailcode.ico")
@@ -38,11 +41,14 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
-WM_DESTROY, WM_TIMER, WM_APP = 0x0002, 0x0113, 0x8000
+WM_DESTROY, WM_TIMER, WM_HOTKEY, WM_APP = 0x0002, 0x0113, 0x0312, 0x8000
 WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
 NOTICE_CLICKED = 0x0405  # the user clicked the notice
 TRAY_MESSAGE = WM_APP + 1
 NEWEST_READY = WM_APP + 2  # "Copy the newest code" has its answer
+TYPE_READY = WM_APP + 3  # the shortcut has its answer
+MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
+TYPE_KEYS, TYPE_KEY = "Ctrl+Alt+O", ord("O")
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 1, 2, 4, 0x10
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
@@ -92,6 +98,8 @@ user32.DestroyMenu.argtypes = [wintypes.HMENU]
 user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, wintypes.LPVOID]
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.DestroyWindow.argtypes = [wintypes.HWND]
 user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
@@ -204,6 +212,10 @@ class Tray:
         self.noticed: set[str] = set()  # codes already shown in a notice
         self.notice_code = ""  # what a click on the current notice copies
         self.newest: dict | None = None  # the answer to "Copy the newest code", handed over by its thread
+        self.typing = False  # the shortcut was pressed and its code is still being looked for
+        self.told_waiting = False
+        self.to_type: dict = {}  # the answer for the shortcut, handed over by its thread
+        self.typed = ""  # the key of the code typed last: pressing again types it again
         self.ticks = 0
         self._procedure = WNDPROC(self._on_message)  # kept, or Windows would call into freed memory
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
@@ -220,6 +232,8 @@ class Tray:
         self.icon = icon or user32.LoadIconW(None, ctypes.cast(32512, wintypes.LPCWSTR))  # Windows' plain icon as a fallback
         self._show(NIM_ADD)
         user32.SetTimer(self.window, 1, 3000, None)
+        # Fails when another program has the shortcut already; the menu then does not mention it.
+        self.can_type = bool(user32.RegisterHotKey(self.window, 1, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, TYPE_KEY))
 
     def _data(self) -> NOTIFYICONDATA:
         data = NOTIFYICONDATA()
@@ -250,6 +264,9 @@ class Tray:
         back, and show a code that arrived for a program outside the browser."""
         self._show(NIM_MODIFY)
         self.ticks += 1
+        if self.typing and not self.told_waiting:
+            self.told_waiting = True
+            self.notice("Waiting for the code…", "It is typed when it arrives. Stay in the same window.")
         if self.is_running:
             self.was_running = True
             if self.ticks % 10 == 0:
@@ -272,13 +289,52 @@ class Tray:
     def _newest_ready(self) -> None:
         item = self.newest or {}
         if item.get("code"):
-            self.noticed.add(item.get("key", ""))
+            self.typed = item.get("key", "")  # the shortcut may still type this one
+            self.noticed.add(self.typed)
             copied = copy_text(item["code"])
             self.notice(f"Code {item['code']}" + (" copied" if copied else ""), f"From {sender_of(item)}.", item["code"])
         elif item.get("paused_until"):
             self.notice("Mailcode is paused", "Resume it from this menu first.")
         else:
             self.notice("No new code", "No email with a code arrived in the last few minutes.")
+
+    def _type_pressed(self) -> None:
+        """The shortcut: find the newest code for the program that is in front now."""
+        if self.typing:
+            return
+        window = typing_out.window_in_front()
+        if typing_out.is_browser(window):
+            self.notice("Use Mailcode in the browser", "This shortcut is for other programs. Click the Mailcode button on the page.")
+        elif not self.is_running:
+            self.notice("Mailcode is stopped", "Start it from this icon first.")
+        else:
+            self.typing, self.told_waiting = True, False
+            threading.Thread(target=self._fetch_to_type, args=(window,), daemon=True).start()
+
+    def _fetch_to_type(self, window: int) -> None:
+        # On a thread of its own, like _fetch_newest.
+        again = urllib.parse.urlencode({"again": self.typed})
+        item = ask(self.config, f"/v1/code?site=&wait=45&outside=1&{again}", timeout=60)
+        done = bool(item.get("code")) and typing_out.type_text(item["code"], window)
+        self.to_type = {**item, "done": done}
+        user32.PostMessageW(self.window, TYPE_READY, 0, 0)
+
+    def _type_ready(self) -> None:
+        self.typing = False
+        item = self.to_type
+        if not item.get("code"):
+            self.newest = item
+            self._newest_ready()  # says that it is paused, or that there is no code
+            return
+        self.typed = item.get("key", "")
+        self.noticed.add(self.typed)
+        if item["done"]:
+            # Windows does not say whether a program that runs as administrator took it.
+            text = f"From {sender_of(item)}. Nothing there? Click to copy it."
+            self.notice(f"Code {item['code']} typed", text, item["code"])
+        else:
+            text = f"From {sender_of(item)}. Not typed: the window changed or a key was held down. Click to copy it."
+            self.notice(f"Code {item['code']}", text, item["code"])
 
     def _menu(self) -> None:
         paused = float(ask(self.config, "/v1/ping", timeout=3).get("paused_until") or 0) if self.is_running else 0.0
@@ -290,6 +346,8 @@ class Tray:
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         if self.is_running:
             user32.AppendMenuW(menu, MF_STRING, NEWEST, "Copy the newest code")
+            if self.can_type:
+                user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, f"Type it into a program: {TYPE_KEYS}")
             user32.AppendMenuW(menu, MF_STRING, PAUSE, "Resume" if paused else "Pause for an hour")
         user32.AppendMenuW(menu, MF_STRING, START_STOP, "Stop" if self.is_running else "Start")
         user32.AppendMenuW(menu, MF_STRING, OPEN_SETTINGS, "Settings")
@@ -327,11 +385,16 @@ class Tray:
                 copy_text(self.notice_code)
         elif message == NEWEST_READY:
             self._newest_ready()
+        elif message == WM_HOTKEY:
+            self._type_pressed()
+        elif message == TYPE_READY:
+            self._type_ready()
         elif message == WM_TIMER:
             self._tick()
         elif message == self._taskbar_created:
             self._show(NIM_ADD)  # Explorer restarted and forgot every icon
         elif message == WM_DESTROY:
+            user32.UnregisterHotKey(self.window, 1)
             shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(self._data()))
             user32.PostQuitMessage(0)
         else:

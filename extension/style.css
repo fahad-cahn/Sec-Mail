@@ -297,6 +297,23 @@ code { font: 12px var(--mono); background: var(--sunken); padding: 2px 6px; bord
 .recent-code:hover { background: var(--accent-soft); color: var(--accent); }
 .recent-code.link { font-family: inherit; letter-spacing: 0; color: var(--accent); }
 
+/* An email without a code: its start, and more of it after a click. */
+.email { flex: 1; min-width: 0; }
+.email summary { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; cursor: pointer; list-style: none; }
+.email summary::-webkit-details-marker { display: none; }
+.email summary > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.email .subject, .email .start { grid-column: 1 / -1; }
+.email .muted { font-size: 12px; }
+.email[open] .start { display: none; }
+.email p {
+  margin: 6px 0 2px;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  user-select: text;
+}
+
 .popup footer {
   display: flex;
   justify-content: space-between;

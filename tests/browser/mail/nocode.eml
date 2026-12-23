@@ -1,0 +1,7 @@
+From: Quiet Sender <hello@quiet.test>
+To: me@example.test
+Subject: Welcome back
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Hello again, this is a plain note.</p><p>The word you need is <b>purple-window</b>. &lt;img src=x&gt;</p></body></html>

@@ -158,6 +158,9 @@ export async function getRecent(site) {
   return items;
 }
 
+// The emails of the last few minutes in which no code was found, newest first.
+export const getEmails = async () => (await ask("/v1/emails")).items;
+
 // Emails already handed out in this browser session, so asking again brings the next one.
 async function usedKeys() {
   return (await chrome.storage.session.get({ used: [] })).used;

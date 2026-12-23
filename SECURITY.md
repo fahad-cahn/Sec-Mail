@@ -18,7 +18,8 @@ security experts. Decide with that in mind.
 | **The internet** | Mailcode talks to your mail provider to read your own mail. Once a day it fetches a version number from GitHub (you can turn this off). Nothing else. There is no Mailcode server. |
 
 Only emails from the last 10 minutes are looked at, and only to find a code or
-a verify link.
+a verify link. When no code is found, the Mailcode popup shows you those emails
+(sender, subject and the first part of the text). Web pages cannot see them.
 
 ## Where things are kept
 
@@ -58,6 +59,9 @@ folder on a shared drive.
   the code came from the page's own site and there is exactly one button it
   could be.
 
+- **Ctrl+Alt+O** types a code into a program outside the browser only when you
+  press it, only while that window stays in front, and never presses Enter.
+
 ## Known weak points
 
 - An app password allows more than reading. See above.
@@ -69,6 +73,8 @@ folder on a shared drive.
 - **Show codes for other programs** (off unless you switch it on) puts codes in
   a Windows notice, where anyone looking at your screen can read them, and
   makes Mailcode look at your mailboxes every 10 seconds all the time.
+- **Ctrl+Alt+O** cannot check that a program really belongs to the sender of the
+  code. The notice names the sender; look at it before you press Enter.
 - The extension's secret for talking to the service sits in the browser's
   storage for the extension. Another program running as you could read it.
 

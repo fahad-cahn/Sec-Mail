@@ -131,8 +131,10 @@ Click the Mailcode icon at the top of your browser.
 There is also a small red Mailcode icon near the clock. Right-click it to
 start, stop or pause Mailcode.
 
-**A code for a program that is not in your browser?** Right-click that icon
-and choose **Copy the newest code**. Mailcode can also show such codes by
+**A code for a program that is not in your browser?** Click into its code box
+and press **Ctrl+Alt+O** (Windows only): Mailcode types the newest code there.
+Look at the notice to see who sent it, then press Enter yourself. Or right-click
+that icon and choose **Copy the newest code**. Mailcode can also show such codes by
 itself: switch on **Show codes for other programs** in the settings.
 
 ## Good to know

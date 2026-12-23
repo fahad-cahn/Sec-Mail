@@ -88,10 +88,11 @@ Your own Azure app can be used the same way with
 
 ## Limits
 
-- Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown and you copy it by hand.
+- Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown, and the popup lists the emails of the last 10 minutes so you can copy it by hand.
 - Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
 - A code box inside an embedded frame is filled when the email comes from the frame's own site. In a frame Mailcode needs a real code box; it does not go by the page's wording there.
 - **Show codes for other programs** needs the icon near the clock to be running, and makes Mailcode look at your mailboxes every 10 seconds all day instead of only when a page asks.
+- **Ctrl+Alt+O** (type the newest code into a program) is Windows only and needs the icon near the clock. Mailcode cannot check that a program belongs to the sender, as it does for a website, so the notice names the sender and Enter is left to you. A code a web page was already given is not typed. Programs that run as administrator do not accept it; click the notice to copy the code instead.
 - Windows and macOS; Chrome, Edge, Firefox and Zen. Other browsers built on Chrome or Firefox should work but are not tested. Not Safari.
 - In Firefox an add-on that Mozilla has not signed is forgotten when the browser closes. See "In Firefox" below.
 

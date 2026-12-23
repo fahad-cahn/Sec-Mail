@@ -1,10 +1,11 @@
 """The local service the browser extension talks to.
 
-It listens on this computer only (127.0.0.1) and answers three questions:
+It listens on this computer only (127.0.0.1) and answers four questions:
 
     GET /v1/status                   which mailboxes are connected
     GET /v1/code?site=example.com    the fresh sign-in code, if there is one
     GET /v1/recent?site=example.com  the codes of the last few minutes
+    GET /v1/emails                   the emails of the last few minutes without a code
 
 Every request needs the pairing token. Requests from web pages are refused,
 so a site you visit cannot ask for your codes.
@@ -32,7 +33,7 @@ from mailcode import config as settings
 from mailcode import firefox
 from mailcode.accounts import AccountError, SignIns, add_with_password
 from mailcode.accounts import remove as remove_account
-from mailcode.finder import Finder
+from mailcode.finder import Finder, readable
 from mailcode.practice import page as practice_page
 
 MAX_WAIT = 60
@@ -269,6 +270,24 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/v1/recent":
             site = query.get("site", [""])[0][:255]
             self._send(200, {"items": [self._describe(f) for f in self.finder.recent(site)]})
+        elif url.path == "/v1/emails":
+            # For the popup, when no code was found: the user may see it themself.
+            self._send(
+                200,
+                {
+                    "items": [
+                        {
+                            "account": m.account,
+                            "sender_name": m.sender_name,
+                            "sender_email": m.sender_email,
+                            "subject": readable(m.subject, 200),
+                            "text": readable(m.text),
+                            "age_seconds": max(0, int(time.time() - m.received)),
+                        }
+                        for m in self.finder.emails()
+                    ]
+                },
+            )
         else:
             self._send(404, {"error": "not_found"})
 
@@ -296,7 +315,13 @@ class Handler(BaseHTTPRequestHandler):
             wait = 0
         exclude = set(query.get("exclude", []))
         to = query.get("to", [""])[0][:254]  # the address the page says it emailed, when it says
-        found, problems = self.finder.find(site, wait, exclude, to)
+        # For typing into a program outside the browser: only a code, and not one
+        # a page has already been given. `again` is the one typed last, which may
+        # be typed once more.
+        outside = bool(query.get("outside"))
+        if outside:
+            exclude |= self.finder.handed - set(query.get("again", []))
+        found, problems = self.finder.find(site, wait, exclude, to, codes_only=outside)
         if not found:
             paused = self.finder.paused_until if self.finder.paused else 0
             self._send(200, {"code": None, "link": None, "problems": problems, "paused_until": paused})

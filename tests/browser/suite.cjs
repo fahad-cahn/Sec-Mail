@@ -691,6 +691,24 @@ const only = (...names) => {
     check("the report holds no code, no email address and no email text", !/640915|111222/.test(report) && !report.includes("@") && !/verification code|Confirm your sign-in|Your login code/i.test(report));
     check("popup: the button then leads to GitHub", (await popup.innerText("#report")).includes("Open GitHub"));
 
+    // --- No code found: the emails themselves are shown
+    await fresh();
+    only("nocode.eml");
+    await sleep(3000);
+    await popup.reload();
+    await popup.waitForSelector("#emails:not([hidden])", { timeout: 45000 }).catch(() => {});
+    const unread = await popup.innerText("#emailList");
+    check("popup: with no code, the recent emails are listed", unread.includes("Quiet Sender") && unread.includes("Welcome back"), unread.split("\n").join(" | "));
+    await popup.screenshot({ path: path.join(SHOTS, "popup-emails.png") });
+    await popup.click("#emailList summary");
+    check("popup: a click shows the email's text, as plain text", (await popup.innerText("#emailList details p")).includes("purple-window. <img src=x>") && (await popup.locator("#emailList img").count()) === 0);
+    await popup.screenshot({ path: path.join(SHOTS, "popup-email-open.png") });
+    only("site.eml", "nocode.eml");
+    await sleep(3000);
+    await popup.click("#again");
+    await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 }).catch(() => {});
+    check("popup: the emails are hidden again when a code is found", (await popup.isVisible("#code")) && !(await popup.isVisible("#emails")));
+
     // --- Service not reachable
     await set({ address: "http://127.0.0.1:8398" });
     await popup.reload();

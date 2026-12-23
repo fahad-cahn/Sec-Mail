@@ -2,6 +2,7 @@ import {
   ageText,
   clock,
   fetchCode,
+  getEmails,
   getRecent,
   getSettings,
   getStatus,
@@ -121,6 +122,8 @@ async function pageAddress() {
 
 async function load(skipUsed) {
   showOnly("waiting");
+  $("emails").hidden = true;
+  let nothingFound = false;
   try {
     const result = await fetchCode(site, { wait: 30, skipUsed, to: await pageAddress() });
     const host = result.link ? linkHost(result.link) : "";
@@ -130,6 +133,7 @@ async function load(skipUsed) {
     }
     $("pauseHour").hidden = false;
     if (!result.code && !host) {
+      nothingFound = true;
       const failed = problemsText(result.problems).trim();
       fail("No new code yet", failed || "Nothing with a code or a link arrived in the last 10 minutes.");
       return;
@@ -173,6 +177,7 @@ async function load(skipUsed) {
     fail(error.message.split(". ")[0], error.message.split(". ").slice(1).join(". "));
   } finally {
     showRecent();
+    if (nothingFound) showEmails();
     showStatus();
   }
 }
@@ -231,6 +236,44 @@ async function showRecent() {
   } catch {
     $("recent").hidden = true;
   }
+}
+
+// No code was found: the last few emails themselves, in case the code is in
+// one of them after all. A click on an email shows more of its text.
+async function showEmails() {
+  let items = [];
+  try {
+    items = await getEmails();
+  } catch {
+    // The list is only an extra; the message above it already says what is wrong.
+  }
+  $("emails").hidden = items.length === 0;
+  $("emailList").replaceChildren(
+    ...items.map((item) => {
+      const row = document.createElement("li");
+      const email = document.createElement("details");
+      email.className = "email";
+      const top = document.createElement("summary");
+      const name = document.createElement("strong");
+      name.textContent = senderName(item);
+      name.title = item.sender_email;
+      const age = document.createElement("span");
+      age.className = "muted";
+      age.textContent = `${ageText(item.age_seconds)} · ${item.account}`;
+      const subject = document.createElement("span");
+      subject.className = "subject";
+      subject.textContent = item.subject || "(no subject)";
+      const start = document.createElement("span");
+      start.className = "muted start";
+      start.textContent = item.text.slice(0, 160);
+      top.append(name, age, subject, start);
+      const text = document.createElement("p");
+      text.textContent = item.text || "This email has no text.";
+      email.append(top, text);
+      row.append(email);
+      return row;
+    }),
+  );
 }
 
 // The line at the bottom: is the service there, and what does Mailcode see on this page?

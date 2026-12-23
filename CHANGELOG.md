@@ -2,6 +2,14 @@
 
 The newest version is at the top.
 
+## 1.3.0
+
+- When no code is found, the popup shows the emails of the last 10 minutes, so
+  you can look for the code yourself. Click an email to read more of it.
+- Windows: **Ctrl+Alt+O** types the newest code into the program in front, such
+  as Steam or Discord. It never presses Enter, does nothing in a browser (there
+  the extension does it, and checks the sender), and stops if you switch windows.
+
 ## 1.2.0
 
 - Fixed: adding a Gmail or Outlook mailbox, or "Sign in again", failed at once.

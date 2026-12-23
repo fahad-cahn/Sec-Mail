@@ -8,6 +8,7 @@ fast one.
 
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -31,7 +32,15 @@ AWAKE_SECONDS = 20  # the readers keep going this long after the last request
 LOOK_SECONDS = 0.4  # how often a waiting request looks at what has come in
 PRACTICE = "practice"  # the pretend mailbox behind the practice page
 PRACTICE_SECONDS = 300
+EMAIL_TEXT = 1200  # how much of an email's text the popup gets to show
+# Characters that take up no room. Newsletters pad the start of an email with hundreds of them.
+_INVISIBLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
 log = logging.getLogger("mailcode")
+
+
+def readable(text: str, limit: int = EMAIL_TEXT) -> str:
+    """The start of an email's text on one line, without padding."""
+    return " ".join(_INVISIBLE.sub("", text).split())[:limit].strip()
 
 
 @dataclass
@@ -235,10 +244,6 @@ class Finder:
 
     # ---- Finding codes -------------------------------------------------------------
 
-    def _best(self, messages: list[Message], site: str, exclude: set[str], to: str = "") -> Found | None:
-        found = self._all(messages, site, exclude, to)
-        return found[0] if found else None
-
     def _known_address(self, to: str, messages: list[Message]) -> bool:
         """Is `to` an address Mailcode has reason to believe in: a connected
         mailbox, or one some recent email was really sent to? A page can show
@@ -284,13 +289,16 @@ class Finder:
         found.sort(key=lambda f: (f.site_match, f.code is not None, f.message.received), reverse=True)
         return found
 
-    def find(self, site: str, wait: float, exclude: set[str], to: str = "") -> tuple[Found | None, dict[str, str]]:
+    def find(
+        self, site: str, wait: float, exclude: set[str], to: str = "", codes_only: bool = False
+    ) -> tuple[Found | None, dict[str, str]]:
         """The best code for `site`, waiting up to `wait` seconds for a fresh email.
 
         A code that arrived in the last `fresh_seconds` is returned the moment
         any mailbox's reader brings it in. An older one (up to
         `max_age_minutes`) is only returned when nothing newer shows up while
-        waiting. `to` is the address the page says it emailed.
+        waiting. `to` is the address the page says it emailed. With
+        `codes_only`, an email that only has a link is passed over.
         """
         if self.paused:
             return None, {}
@@ -304,7 +312,7 @@ class Finder:
             self.news.clear()
             now = time.time()
             messages, problems = self._snapshot()
-            best = self._best(messages, site, exclude, to)
+            best = next((f for f in self._all(messages, site, exclude, to) if f.code or not codes_only), None)
             is_fresh = best and now - best.message.received <= self.config["fresh_seconds"]
             if is_fresh or now >= deadline:
                 if is_fresh and site and best.site_match >= SAME_DOMAIN:
@@ -339,6 +347,19 @@ class Finder:
         found = [f for f in self._all(messages, site, set()) if f.message.account != PRACTICE]
         found.sort(key=lambda f: f.message.received, reverse=True)
         return found[:limit]
+
+    def emails(self, limit: int = 5) -> list[Message]:
+        """The emails of the last few minutes in which no code was found, newest
+        first, so the user can look for it with their own eyes."""
+        if self.paused:
+            return []
+        self.wake()
+        if any(reader.read_at == 0 for reader in self.readers):
+            self._settle(4)
+        messages, _ = self._snapshot()
+        with_code = {f.key for f in self._all(messages, "", set()) if f.code}
+        left = [m for m in messages if m.account != PRACTICE and f"{m.account}:{m.id}" not in with_code]
+        return sorted(left, key=lambda m: m.received, reverse=True)[:limit]
 
     def status(self) -> dict[str, str]:
         """Each mailbox and whether it can be read right now ('ok' or the reason)."""
