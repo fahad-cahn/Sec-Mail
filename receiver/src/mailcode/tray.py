@@ -1,4 +1,4 @@
-"""The Mailcode icon near the clock.
+"""The Sec-Mail icon near the clock.
 
 A small program of its own. It shows whether the service is running and offers
 Start, Stop, Pause and Settings from a right-click menu. It starts the service
@@ -227,7 +227,7 @@ class Tray:
         window_class.hInstance = instance
         window_class.lpszClassName = "MailcodeTray"
         user32.RegisterClassW(ctypes.byref(window_class))
-        self.window = user32.CreateWindowExW(0, "MailcodeTray", "Mailcode", 0, 0, 0, 0, 0, None, None, instance, None)
+        self.window = user32.CreateWindowExW(0, "MailcodeTray", "Sec-Mail", 0, 0, 0, 0, 0, None, None, instance, None)
 
         icon = user32.LoadImageW(None, str(ICON_FILE), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
         self.icon = icon or user32.LoadIconW(None, ctypes.cast(32512, wintypes.LPCWSTR))  # Windows' plain icon as a fallback
@@ -247,7 +247,7 @@ class Tray:
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         data.uCallbackMessage = TRAY_MESSAGE
         data.hIcon = self.icon
-        data.szTip = "Mailcode is running" if self.is_running else "Mailcode is stopped"
+        data.szTip = "Sec-Mail is running" if self.is_running else "Sec-Mail is stopped"
         return data
 
     def _show(self, action: int) -> bool:
@@ -303,7 +303,7 @@ class Tray:
             copied = copy_text(item["code"])
             self.notice(f"Code {item['code']}" + (" copied" if copied else ""), f"From {sender_of(item)}.", item["code"])
         elif item.get("paused_until"):
-            self.notice("Mailcode is paused", "Resume it from this menu first.")
+            self.notice("Sec-Mail is paused", "Resume it from this menu first.")
         else:
             self.notice("No new code", "No email with a code arrived in the last few minutes.")
 
@@ -313,9 +313,9 @@ class Tray:
             return
         window = typing_out.window_in_front()
         if typing_out.is_browser(window):
-            self.notice("Use Mailcode in the browser", "This shortcut is for other programs. Click the Mailcode button on the page.")
+            self.notice("Use Sec-Mail in the browser", "This shortcut is for other programs. Click the Sec-Mail button on the page.")
         elif not self.is_running:
-            self.notice("Mailcode is stopped", "Start it from this icon first.")
+            self.notice("Sec-Mail is stopped", "Start it from this icon first.")
         else:
             self.typing, self.told_waiting = True, False
             threading.Thread(target=self._fetch_to_type, args=(window,), daemon=True).start()
@@ -347,9 +347,9 @@ class Tray:
 
     def _menu(self) -> None:
         paused = float(ask(self.config, "/v1/ping", timeout=3).get("paused_until") or 0) if self.is_running else 0.0
-        state = "Mailcode is stopped"
+        state = "Sec-Mail is stopped"
         if self.is_running:
-            state = f"Paused until {time.strftime('%H:%M', time.localtime(paused))}" if paused else "Mailcode is running"
+            state = f"Paused until {time.strftime('%H:%M', time.localtime(paused))}" if paused else "Sec-Mail is running"
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state)
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
@@ -425,7 +425,7 @@ def main() -> None:
     if ctypes.get_last_error() == 183:  # it exists already
         return
     if "--restarted" not in sys.argv:
-        (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Mailcode means it should run
+        (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Sec-Mail means it should run
     if not stopped_on_purpose():
         start_service(settings.load()["port"])
     tray = Tray()

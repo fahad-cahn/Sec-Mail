@@ -37,7 +37,7 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${NAME}: ${name}${detail ? `  -> ${detail}` : ""}`);
 };
 
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title>
 <body style="font-family:system-ui;max-width:420px;margin:60px auto">
 <h2>Check your email</h2><p>We sent you a code.</p>
 <form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form></body>`;
@@ -167,7 +167,7 @@ function client(socket) {
     };
 
     await ownPage("options.html#advanced");
-    check("the settings page opens", (await run(own, "return document.title")).includes("Mailcode"));
+    check("the settings page opens", (await run(own, "return document.title")).includes("Sec-Mail"));
     // The helper: reached at all, and only what is safe to print comes back.
     const info = await run(own, `try {
         const a = await chrome.runtime.sendNativeMessage("com.mailcode.host", { cmd: "info", origin: location.origin });
@@ -177,7 +177,7 @@ function client(socket) {
       check("the extension reaches the helper", info.ok === true && info.hasToken && info.running === true, JSON.stringify(info));
     } else {
       // Under test the helper answers "disabled" on purpose. Getting that answer shows Firefox can start it.
-      check("the extension reaches the helper (when Mailcode is installed here)", info.error === "disabled" || /unreachable/.test(info.error ?? ""), JSON.stringify(info));
+      check("the extension reaches the helper (when Sec-Mail is installed here)", info.error === "disabled" || /unreachable/.test(info.error ?? ""), JSON.stringify(info));
       if (info.error !== "disabled") console.log(`NOTE  ${NAME}: the helper is not registered for this browser on this computer, so that part was not checked`);
       await run(own, `await chrome.storage.local.set({ address: "http://127.0.0.1:8399", token: "demo-token" })`);
     }

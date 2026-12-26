@@ -58,7 +58,7 @@ const HELPER = "com.mailcode.host";
 export async function helper(message) {
   try {
     // In Firefox the extension's address differs on every computer; telling
-    // the helper lets the service know these calls are Mailcode's own.
+    // the helper lets the service know these calls are Sec-Mail's own.
     if (FIREFOX) message = { ...message, origin: new URL(chrome.runtime.getURL("")).origin };
     const answer = await chrome.runtime.sendNativeMessage(HELPER, message);
     return answer?.ok ? answer : null;
@@ -114,7 +114,7 @@ async function send(path, method, settings, body) {
 async function ask(path, method = "GET", body = undefined) {
   let settings = await getSettings();
   if (!settings.token && (await pair())) settings = await getSettings();
-  if (!settings.token) throw new Error(`Not set up yet. Run ${INSTALLER} in the Mailcode folder first.`);
+  if (!settings.token) throw new Error(`Not set up yet. Run ${INSTALLER} in the Sec-Mail folder first.`);
 
   let response = await send(path, method, settings, body);
   if (!response && !settings.paused && (await startService(false))) {
@@ -129,15 +129,15 @@ async function ask(path, method = "GET", body = undefined) {
   if (!response) {
     throw new Error(
       settings.paused
-        ? "Mailcode is stopped. Start it again in the settings."
-        : "The Mailcode service is not running on this computer.",
+        ? "Sec-Mail is stopped. Start it again in the settings."
+        : "The Sec-Mail service is not running on this computer.",
     );
   }
   if (response.status === 401) throw new Error("The token is wrong. Check it in the settings.");
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))).error;
     // The service explains what the user can do in a full sentence; short codes are not for showing.
-    throw new Error(/\s/.test(problem ?? "") ? problem : `The Mailcode service answered with error ${response.status}.`);
+    throw new Error(/\s/.test(problem ?? "") ? problem : `The Sec-Mail service answered with error ${response.status}.`);
   }
   return response.json();
 }
@@ -150,8 +150,10 @@ export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ k
 export const cancelSignIn = () => ask("/v1/signin", "DELETE");
 // A mailbox signed in with its address and an app password (Gmail without a
 // registered app, or any other provider). `host` is only needed for "other".
-export const addMailboxWithPassword = (address, password, host = "") =>
-  ask("/v1/mailboxes?kind=password", "POST", { address, password, host });
+export const addMailboxWithPassword = (address, password, host = "", label = "") =>
+  ask("/v1/mailboxes?kind=password", "POST", { address, password, host, label });
+// The name you give a mailbox, such as "Work". Empty takes it away.
+export const nameMailbox = (name, label) => ask("/v1/mailboxes/name", "POST", { name, label });
 export const removeMailbox = (name) => ask(`/v1/mailboxes?${new URLSearchParams({ name })}`, "DELETE");
 
 // The codes and sign-in links of the last few minutes, newest first.
@@ -275,7 +277,7 @@ export async function copyInBackground(text) {
 }
 
 // ---- History ------------------------------------------------------------------
-// What Mailcode did and for which site, kept in this browser only. The code
+// What Sec-Mail did and for which site, kept in this browser only. The code
 // itself is never written down.
 
 export async function record(entry) {
@@ -303,8 +305,8 @@ export async function showBadge() {
   await chrome.action.setBadgeText({ text: problems.length ? "!" : "" });
   await chrome.action.setTitle({
     title: problems.length
-      ? `Mailcode: ${problems.join(", ")} ${problems.length === 1 ? "needs" : "need"} you to sign in again`
-      : "Mailcode: get the emailed code",
+      ? `Sec-Mail: ${problems.join(", ")} ${problems.length === 1 ? "needs" : "need"} you to sign in again`
+      : "Sec-Mail: get the emailed code",
   });
 }
 
@@ -326,8 +328,8 @@ export async function checkProblems() {
 // ---- A newer version on GitHub ------------------------------------------------------
 // Looked up once a day at most, and only the version number is fetched.
 
-const LATEST = "https://raw.githubusercontent.com/fahad-cahn/mailcode/main/extension/manifest.json";
-export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/mailcode#get-it";
+const LATEST = "https://raw.githubusercontent.com/fahad-cahn/Sec-Mail/main/extension/manifest.json";
+export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/Sec-Mail#get-it";
 
 export function isNewer(candidate, current) {
   const a = String(candidate).split(".").map(Number);
@@ -381,7 +383,7 @@ export async function setSiteRule(site, rule) {
   await chrome.storage.local.set({ siteRules: rules });
 }
 
-export const ISSUES_PAGE = "https://github.com/fahad-cahn/mailcode/issues/new";
+export const ISSUES_PAGE = "https://github.com/fahad-cahn/Sec-Mail/issues/new";
 
 // Ask the service to start watching the mailboxes now, ahead of a code being asked for.
 export const warm = () => ask("/v1/ping?warm=1").catch(() => {});

@@ -31,8 +31,6 @@ let shownAt = 0; // when `current` was shown, to keep its age ticking
 const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "resume", "copyLink", "copy", "again"];
 function showOnly(...ids) {
   for (const id of PARTS) $(id).hidden = !ids.includes(id);
-  // The envelope in the corner opens and closes while Mailcode waits.
-  document.body.classList.toggle("waiting", ids.includes("waiting"));
 }
 
 function say(text, tone = "muted") {
@@ -99,7 +97,7 @@ async function copyCode() {
 
 function hop() {
   $("code").classList.remove("fresh");
-  // The cells turn green and hop, one after the other.
+  // The cells turn dark and hop, one after the other.
   $("code").classList.remove("copied");
   void $("code").offsetWidth;
   $("code").classList.add("copied");
@@ -109,7 +107,7 @@ function hop() {
 function tick() {
   if (!current || $("result").hidden) return;
   const age = current.age_seconds + Math.round((Date.now() - shownAt) / 1000);
-  $("when").textContent = `${ageText(age)} · ${current.account}`;
+  $("when").textContent = `${ageText(age)} · ${current.mailbox || current.account}`;
 }
 setInterval(tick, 1000);
 
@@ -131,7 +129,7 @@ async function load(skipUsed) {
     const result = await fetchCode(site, { wait: 30, skipUsed, to: await pageAddress() });
     const host = result.link ? linkHost(result.link) : "";
     if (result.paused_until) {
-      fail("Mailcode is paused", `It starts again by itself at ${clock(result.paused_until)}.`);
+      fail("Sec-Mail is paused", `It starts again by itself at ${clock(result.paused_until)}.`);
       return;
     }
     $("pauseHour").hidden = false;
@@ -162,7 +160,7 @@ async function load(skipUsed) {
       showCode(result.code);
       showOnly("result", "copy", "again", ...(canFill ? ["fill"] : []));
       $("copy").className = canFill ? "" : "primary";
-      // Copied straight away; the cells turn green once they have all landed.
+      // Copied straight away; the cells turn dark once they have all landed.
       if (await copy(result.code)) setTimeout(hop, 650 + result.code.length * 60);
     } else {
       const verify = result.link_kind === "verify";
@@ -174,9 +172,7 @@ async function load(skipUsed) {
     }
     tick();
     await markUsed(result.key);
-    if (result.account !== "practice") {
-      await record({ site, sender: senderDomain(result), kind: result.code ? "code" : "link", how: "popup" });
-    }
+    await record({ site, sender: senderDomain(result), kind: result.code ? "code" : "link", how: "popup" });
   } catch (error) {
     fail(error.message.split(". ")[0], error.message.split(". ").slice(1).join(". "));
   } finally {
@@ -197,9 +193,6 @@ async function showRecent() {
       ...items.map((item, i) => {
         const row = document.createElement("li");
         row.style.animationDelay = `${i * 40}ms`;
-        const badge = document.createElement("span");
-        badge.className = "avatar small";
-        avatar(badge, senderName(item));
         const who = document.createElement("div");
         who.className = "who";
         const name = document.createElement("strong");
@@ -230,10 +223,10 @@ async function showRecent() {
             if (await copy(item.link, "Link copied")) copyLink.textContent = "Copied";
             setTimeout(() => (copyLink.textContent = "Copy link"), 1400);
           });
-          row.append(badge, who, copyLink, button);
+          row.append(who, copyLink, button);
           return row;
         }
-        row.append(badge, who, button);
+        row.append(who, button);
         return row;
       }),
     );
@@ -263,7 +256,7 @@ async function showEmails() {
       name.title = item.sender_email;
       const age = document.createElement("span");
       age.className = "muted";
-      age.textContent = `${ageText(item.age_seconds)} · ${item.account}`;
+      age.textContent = `${ageText(item.age_seconds)} · ${item.mailbox || item.account}`;
       const subject = document.createElement("span");
       subject.className = "subject";
       subject.textContent = item.subject || "(no subject)";
@@ -280,7 +273,7 @@ async function showEmails() {
   );
 }
 
-// The line at the bottom: is the service there, and what does Mailcode see on this page?
+// The line at the bottom: is the service there, and what does Sec-Mail see on this page?
 async function showStatus() {
   try {
     const accounts = Object.entries((await getStatus()).accounts);
@@ -301,7 +294,7 @@ async function showStatus() {
     $("service").style.cursor = allFine ? "" : "pointer";
     $("service").onclick = allFine ? null : () => chrome.tabs.create({ url: chrome.runtime.getURL("options.html#mailboxes") });
   } catch {
-    $("service").textContent = (await getSettings()).paused ? "Mailcode is stopped" : "Service not running";
+    $("service").textContent = (await getSettings()).paused ? "Sec-Mail is stopped" : "Service not running";
     $("service").className = "state caution";
     $("service").hidden = false;
   }
@@ -314,7 +307,7 @@ async function showStatus() {
         ? "Page is waiting for an email"
         : "No code field here";
   } catch {
-    $("page").textContent = "Reload this page to use Mailcode on it";
+    $("page").textContent = "Reload this page to use Sec-Mail on it";
   }
 }
 
@@ -346,7 +339,7 @@ $("resume").addEventListener("click", async () => {
   try {
     await pause(0);
   } catch (error) {
-    fail("Mailcode could not resume", error.message);
+    fail("Sec-Mail could not resume", error.message);
     return;
   }
   load(false);
@@ -354,7 +347,7 @@ $("resume").addEventListener("click", async () => {
 $("pauseHour").addEventListener("click", async () => {
   try {
     const { paused_until: until } = await pause(60);
-    fail("Mailcode is paused", `It starts again by itself at ${clock(until)}.`);
+    fail("Sec-Mail is paused", `It starts again by itself at ${clock(until)}.`);
   } catch (error) {
     say(error.message, "warn");
   }
@@ -364,7 +357,7 @@ $("siteRule").addEventListener("change", async () => {
   say({ auto: "Fills in by itself here", ask: "Will ask first here", never: "Off for this site" }[$("siteRule").value], "ok");
 });
 
-// "Report a problem": a short summary of what Mailcode saw, copied for pasting
+// "Report a problem": a short summary of what Sec-Mail saw, copied for pasting
 // into a GitHub issue. It holds no code, no email text and no email address.
 let reported = false;
 $("report").addEventListener("click", async () => {
@@ -373,18 +366,18 @@ $("report").addEventListener("click", async () => {
     return;
   }
   const lines = [
-    "**Mailcode problem report**",
+    "**Sec-Mail problem report**",
     "",
-    `- Mailcode ${chrome.runtime.getManifest().version}`,
+    `- Sec-Mail ${chrome.runtime.getManifest().version}`,
     `- Browser: ${navigator.userAgent.match(/(Edg|Firefox|Chrome)\/[\d.]+/)?.[0] ?? "unknown"}`,
     `- Site: ${site || "(not a web page)"}`,
     `- Rule for this site: ${(await siteRules())[site] ?? "automatic"}`,
   ];
   try {
     const seen = await chrome.tabs.sendMessage(tab.id, { type: "mailcode-diagnose" }, { frameId: 0 });
-    lines.push("- What Mailcode sees on the page:", ...Object.entries(seen).map(([name, value]) => `  - ${name}: ${value}`));
+    lines.push("- What Sec-Mail sees on the page:", ...Object.entries(seen).map(([name, value]) => `  - ${name}: ${value}`));
   } catch {
-    lines.push("- The page: Mailcode is not running in it (it needs a reload, or it is not a web page)");
+    lines.push("- The page: Sec-Mail is not running in it (it needs a reload, or it is not a web page)");
   }
   try {
     const status = await getStatus();
@@ -415,7 +408,7 @@ $("setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 if (await updateIfChanged()) {
   // A newer version is in the folder: the extension restarts itself, which closes this popup.
-  fail("Mailcode was updated", "Click the icon again.");
+  fail("Sec-Mail was updated", "Click the icon again.");
   showOnly("problem");
 } else {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

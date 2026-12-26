@@ -1,5 +1,5 @@
 // Records the short clip at the top of the README: a pretend shop emails a code
-// and Mailcode types it in. Run with:  run.ps1 demo   then  python scripts\make_demo.py
+// and Sec-Mail types it in. Run with:  run.ps1 demo   then  python scripts\make_demo.py
 // The frames land in the screenshots folder run.ps1 prints, under "demo".
 const path = require("path");
 const http = require("http");
@@ -13,7 +13,7 @@ const FRAMES = path.join(process.env.MAILCODE_TEST_SHOTS, "demo");
 fs.mkdirSync(FRAMES, { recursive: true });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const page = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
+const page = (body) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title>
 <style>
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f3f1ec; color: #1d1b18; }
   header { padding: 14px 28px; font-weight: 700; font-size: 17px; background: #fff; border-bottom: 1px solid #e2ded5; }

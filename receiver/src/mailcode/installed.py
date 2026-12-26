@@ -4,7 +4,7 @@
     python -m mailcode.installed mark RECEIVER    note that installing just worked
 
 Running the installer again (after moving the folder, say) then works without
-internet, as long as Mailcode's list of packages has not changed.
+internet, as long as Sec-Mail's list of packages has not changed.
 """
 
 import hashlib

@@ -8,7 +8,7 @@ It is what lets the extension work without any setup by hand:
     {"cmd": "stop"}                    stop the service
     {"cmd": "autostart", "on": true}   start it with the computer, or not
 
-Chrome only lets the Mailcode extension reach it (see install.ps1, and mac.py
+Chrome only lets the Sec-Mail extension reach it (see install.ps1, and mac.py
 for a Mac), and it
 only ever talks to that extension, never to web pages.
 """

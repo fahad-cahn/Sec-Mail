@@ -9,7 +9,6 @@ fast one.
 import json
 import logging
 import re
-import secrets
 import threading
 import time
 from dataclasses import dataclass
@@ -30,8 +29,6 @@ IDLE_SECONDS = 10.0  # the pace when nobody is waiting but "watch all the time" 
 UNSEEN_AFTER_SECONDS = 4  # a browser page that is waiting gets the first go at a new code
 AWAKE_SECONDS = 20  # the readers keep going this long after the last request
 LOOK_SECONDS = 0.4  # how often a waiting request looks at what has come in
-PRACTICE = "practice"  # the pretend mailbox behind the practice page
-PRACTICE_SECONDS = 300
 EMAIL_TEXT = 1200  # how much of an email's text the popup gets to show
 # Characters that take up no room. Newsletters pad the start of an email with hundreds of them.
 _INVISIBLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
@@ -122,7 +119,6 @@ class Finder:
         self.sources = [sources.build(account, config) for account in config["accounts"]]
         # Codes already worked out, so an email is only parsed once.
         self._codes: dict[str, tuple[str | None, tuple[str, str] | None]] = {}
-        self._practice: list[Message] = []
         self.paused_until = 0.0  # "pause for an hour": no code is handed out before this time
         # Which mailbox each site's codes arrive in, learned as codes are found.
         self._sites_file = settings.DATA_DIR / "sites.json"
@@ -173,27 +169,6 @@ class Finder:
     def paused(self) -> bool:
         return time.time() < self.paused_until
 
-    # ---- The practice page ------------------------------------------------------
-
-    def practice(self, host: str) -> str:
-        """Make a pretend email with a fresh code, as if `host` had just sent it."""
-        code = f"{secrets.randbelow(900000) + 100000}"
-        now = time.time()
-        self._practice = [m for m in self._practice if now - m.received < PRACTICE_SECONDS]
-        self._practice.append(
-            Message(
-                id=f"{int(now * 1000)}",
-                account=PRACTICE,
-                sender_name="Mailcode practice",
-                sender_email=f"practice@{host}",
-                subject="Your practice code",
-                text=f"Your verification code is {code}. This is only a practice run.",
-                received=now,
-            )
-        )
-        self.news.set()
-        return code
-
     # ---- Reading the mailboxes ---------------------------------------------------
 
     def wake(self, seconds: float = AWAKE_SECONDS, waiting: bool = True) -> None:
@@ -224,7 +199,6 @@ class Finder:
         """What the readers have brought in so far, plus the mailboxes in trouble and why."""
         since = time.time() - self.config["max_age_minutes"] * 60
         messages = [m for reader in self.readers for m in reader.messages]
-        messages += [m for m in self._practice if time.time() - m.received < PRACTICE_SECONDS]
         problems = {reader.source.name: reader.problem for reader in self.readers if reader.problem}
         return [m for m in messages if m.received >= since], problems
 
@@ -234,7 +208,7 @@ class Finder:
 
     def _remember(self, site: str, account: str) -> None:
         domain = main_domain(site)
-        if account == PRACTICE or self._sites.get(domain) == account:
+        if self._sites.get(domain) == account:
             return
         self._sites[domain] = account
         try:
@@ -245,7 +219,7 @@ class Finder:
     # ---- Finding codes -------------------------------------------------------------
 
     def _known_address(self, to: str, messages: list[Message]) -> bool:
-        """Is `to` an address Mailcode has reason to believe in: a connected
+        """Is `to` an address Sec-Mail has reason to believe in: a connected
         mailbox, or one some recent email was really sent to? A page can show
         an address in ways that do not read back cleanly (i***n@example.com),
         and such a reading must not hide every code."""
@@ -332,7 +306,7 @@ class Finder:
         now = time.time()
         for found in sorted(self._all(messages, "", set()), key=lambda f: f.message.received, reverse=True):
             age = now - found.message.received
-            if found.code and found.key not in self.handed and found.message.account != PRACTICE:
+            if found.code and found.key not in self.handed:
                 return found if UNSEEN_AFTER_SECONDS <= age <= 90 else None
         return None
 
@@ -344,7 +318,7 @@ class Finder:
         if any(reader.read_at == 0 for reader in self.readers):
             self._settle(4)
         messages, _ = self._snapshot()
-        found = [f for f in self._all(messages, site, set()) if f.message.account != PRACTICE]
+        found = self._all(messages, site, set())
         found.sort(key=lambda f: f.message.received, reverse=True)
         return found[:limit]
 
@@ -358,7 +332,7 @@ class Finder:
             self._settle(4)
         messages, _ = self._snapshot()
         with_code = {f.key for f in self._all(messages, "", set()) if f.code}
-        left = [m for m in messages if m.account != PRACTICE and f"{m.account}:{m.id}" not in with_code]
+        left = [m for m in messages if f"{m.account}:{m.id}" not in with_code]
         return sorted(left, key=lambda m: m.received, reverse=True)[:limit]
 
     def status(self) -> dict[str, str]:

@@ -64,12 +64,12 @@ elif sys.platform == "darwin":
             # shows up in the list of running programs.
             subprocess.run(
                 [_SECURITY, "-i"],
-                input=f'add-generic-password -U -s "{_SERVICE}" -a "{_ACCOUNT}" -l "Mailcode sign-in key" -w "{key}"\n',
+                input=f'add-generic-password -U -s "{_SERVICE}" -a "{_ACCOUNT}" -l "Sec-Mail sign-in key" -w "{key}"\n',
                 capture_output=True,
                 text=True,
             )
             if _read_key() != key:
-                raise OSError("The Mac's Keychain did not accept Mailcode's key. Is the login Keychain unlocked?")
+                raise OSError("The Mac's Keychain did not accept Sec-Mail's key. Is the login Keychain unlocked?")
         _key_cache = key
         return key
 
@@ -94,10 +94,10 @@ elif sys.platform == "darwin":
 else:
 
     def protect(text: str) -> str:
-        raise OSError("Mailcode cannot save sign-ins safely on this kind of computer yet (Windows and macOS only).")
+        raise OSError("Sec-Mail cannot save sign-ins safely on this kind of computer yet (Windows and macOS only).")
 
     def unprotect(saved: str) -> str:
-        raise OSError("Mailcode cannot read saved sign-ins on this kind of computer yet (Windows and macOS only).")
+        raise OSError("Sec-Mail cannot read saved sign-ins on this kind of computer yet (Windows and macOS only).")
 
 
 _MARK = "protected:"

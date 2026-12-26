@@ -7,7 +7,7 @@ Runs the browser tests.
 It starts a demo service on port 8399 that reads the sample emails in
 tests\browser\mail (copied to a temporary folder first), then drives the
 extension in a throwaway Microsoft Edge profile. The browser runs on a
-separate, invisible desktop, so nothing appears on yours. Your own Mailcode
+separate, invisible desktop, so nothing appears on yours. Your own Sec-Mail
 service and mailboxes are not touched.
 
 Needs Node.js and Microsoft Edge. The first run installs the one test library.

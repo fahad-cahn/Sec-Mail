@@ -2,6 +2,30 @@
 
 The newest version is at the top.
 
+## 1.5.7
+
+- **Mailcode is now called Sec-Mail.** Your mailboxes, settings and history stay as
+  they are. The GitHub page has the new name too; the program files keep the old one.
+- The Overview says what is wrong when something is, and nothing more when all is well.
+- Adding Gmail opens Google's app password page in a new tab while the form waits.
+  Signing in on Google's page is still there, as the link at the bottom.
+- Gmail and Outlook mailboxes show their own icon, and a mailbox can have a name,
+  such as "Work". A row shows only the name and the address, with a small key when an
+  app password is used. Point at one in the list and click the pencil to change it.
+- The form for an app password is much shorter.
+- The welcome page has two steps instead of three, and says when Sec-Mail is ready.
+  The practice page is gone.
+- INSTALL.md: how to install Sec-Mail with Claude Code or Codex.
+- "Check everything" answers in one line that opens and closes. It opens by itself
+  only when something needs fixing, with that at the top.
+- "Connect by hand" is folded away until you open it.
+- "On this site" in the popup has a menu in Sec-Mail's own style (Chrome and Edge).
+- Clicking the button next to a code box shows a moving outline instead of a card
+  that says it is looking.
+- The logo is now the Secfinity logo.
+- A plainer look: one purple instead of the mixed colours, no confetti or glow, no
+  tick or badge on every line, and shorter texts.
+
 ## 1.4.0
 
 - A completely new look: the popup, settings, welcome page, practice page, and

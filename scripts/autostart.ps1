@@ -1,5 +1,5 @@
 <#
-Makes Mailcode start every time you log in to Windows (its icon near the
+Makes Sec-Mail start every time you log in to Windows (its icon near the
 clock, which starts the hidden service), and starts it right now. The installer and the extension's settings page use
 this; you rarely need to run it yourself.
 
@@ -17,7 +17,7 @@ $python   = Join-Path $receiver '.venv\Scripts\pythonw.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Mailcode.lnk'
 
 function Stop-Mailcode {
-    # Only Mailcode's own service and tray icon, started from this project's Python, are touched.
+    # Only Sec-Mail's own service and tray icon, started from this project's Python, are touched.
     Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" |
         Where-Object { $_.CommandLine -like "*$receiver*" -and ($_.CommandLine -like '*mailcode.server*' -or $_.CommandLine -like '*mailcode.tray*') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -26,7 +26,7 @@ function Stop-Mailcode {
 if ($Remove) {
     Remove-Item $shortcut -ErrorAction SilentlyContinue
     if (-not $ShortcutOnly) { Stop-Mailcode }
-    'Mailcode no longer starts with Windows.'
+    'Sec-Mail no longer starts with Windows.'
     return
 }
 
@@ -38,7 +38,7 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath       = $python
 $link.Arguments        = '-m mailcode.tray'
 $link.WorkingDirectory = $receiver
-$link.Description      = 'Mailcode: finds emailed sign-in codes'
+$link.Description      = 'Sec-Mail: finds emailed sign-in codes'
 $link.Save()
 
 if (-not $ShortcutOnly) {
@@ -46,4 +46,4 @@ if (-not $ShortcutOnly) {
     Start-Sleep -Milliseconds 500
     Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.tray' -WorkingDirectory $receiver
 }
-'Mailcode now starts hidden with Windows.'
+'Sec-Mail now starts hidden with Windows.'

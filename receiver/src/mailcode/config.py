@@ -28,7 +28,7 @@ DEFAULTS = {
     "accounts": [],
 }
 
-# The Microsoft app that Mailcode itself is registered as, so that "Add
+# The Microsoft app that Sec-Mail itself is registered as, so that "Add
 # Outlook" works for everyone without a setup of their own. A client ID of
 # this kind is not a secret: it is meant to be shipped inside the program,
 # and each person still signs in to their own account. It is registered for
@@ -76,7 +76,7 @@ def _remember_version() -> None:
 def changed_elsewhere() -> bool:
     """Has config.json been changed by another program since this one last read or wrote it?"""
     now = _version()
-    # A file that is gone is not a change to take up: Mailcode is being
+    # A file that is gone is not a change to take up: Sec-Mail is being
     # removed, and reading it again would make a new one.
     return _seen_version is not None and now is not None and now != _seen_version
 

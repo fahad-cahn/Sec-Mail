@@ -108,12 +108,33 @@ def add(kind: str, config: dict, name: str | None = None, cancelled=lambda: Fals
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
     save_secret(settings.token_file(kind, name), saved)
     entry = {"name": name, "type": kind, "address": address}
+    label = label_of(config, name)
+    if label:
+        entry["label"] = label
     config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
     settings.save(config)
     return entry
 
 
-def add_with_password(config: dict, address: str, password: str, host: str = "") -> dict:
+def label_of(config: dict, name: str) -> str:
+    """The name the user gave a mailbox, such as "Work"; "" when it has none."""
+    return next((a.get("label", "") for a in config["accounts"] if a["name"] == name), "")
+
+
+def set_label(config: dict, name: str, label: str) -> None:
+    """Give a mailbox a name to show. Its own name, which its files use, stays."""
+    entry = next((a for a in config["accounts"] if a["name"] == name), None)
+    if not entry:
+        raise AccountError(f"There is no mailbox called '{name}'.")
+    label = " ".join(label.split())[:40]
+    if label:
+        entry["label"] = label
+    else:
+        entry.pop("label", None)
+    settings.save(config)
+
+
+def add_with_password(config: dict, address: str, password: str, host: str = "", label: str = "") -> dict:
     """Add a mailbox that is signed in with an address and an (app) password.
 
     The sign-in is tried first, so a wrong password is reported at once. The
@@ -145,6 +166,9 @@ def add_with_password(config: dict, address: str, password: str, host: str = "")
 
     write_safely(settings.token_file("imap", name), json.dumps({"password": protect(password)}))
     entry = {"name": name, "type": "imap", "address": address, "host": host}
+    label = " ".join(label.split())[:40] or label_of(config, name)
+    if label:
+        entry["label"] = label
     config["accounts"] = [a for a in config["accounts"] if a["name"] != name] + [entry]
     settings.save(config)
     return entry

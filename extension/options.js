@@ -2,6 +2,7 @@ import {
   DEFAULT_ADDRESS,
   addMailbox,
   addMailboxWithPassword,
+  nameMailbox,
   cancelSignIn,
   checkForUpdate,
   checkProblems,
@@ -60,6 +61,8 @@ function showTab(name) {
   const tab = TABS.includes(name) ? name : "overview";
   for (const each of TABS) $(`tab-${each}`).hidden = each !== tab;
   if (tab === "history") showHistory();
+  // The results of an earlier check are old news on the next visit.
+  if (tab !== "advanced") $("checkFold").hidden = true;
   for (const link of document.querySelectorAll(".nav a")) {
     const current = link.dataset.tab === tab;
     link.classList.toggle("current", current);
@@ -86,11 +89,6 @@ window.addEventListener("resize", markPlaces);
 document.fonts.ready.then(markPlaces);
 
 window.addEventListener("scroll", () => document.querySelector(".top").classList.toggle("scrolled", scrollY > 8), { passive: true });
-$("stage").addEventListener("click", () => {
-  $("stage").classList.remove("play");
-  void $("stage").offsetWidth;
-  $("stage").classList.add("play");
-});
 
 // A row that stands in for an empty list.
 function emptyRow(title, text) {
@@ -127,12 +125,6 @@ const avatarFor = (text) => element("span", "avatar", text[0].toUpperCase());
 
 // ---- Status and mailboxes ------------------------------------------------------
 
-const KINDS = {
-  gmail: "Gmail · read-only sign-in",
-  outlook: "Outlook · read-only sign-in",
-  imap: "Signed in with an app password",
-  eml_dir: "Folder of saved emails",
-};
 let hasHelper = false;
 let pausedUntil = 0;
 let running = false;
@@ -143,6 +135,8 @@ function showState(kind, title, summary) {
   // Only when it changed: this runs every few seconds.
   if ($("connectionState").textContent !== title) words($("connectionState"), title);
   $("connectionSummary").textContent = summary;
+  // Only said when there is something to do or to know.
+  $("statusLine").hidden = !summary || kind === "running";
   // The corner of the sidebar stays quiet while all is well, and only speaks up when it is not.
   $("sideState").hidden = kind !== "stopped";
   $("sideState").textContent = pausedUntil ? "Paused" : running ? "Needs attention" : "Not running";
@@ -153,10 +147,84 @@ function showState(kind, title, summary) {
   $("power").className = running && !pausedUntil ? "" : "primary";
 }
 
+// Gmail's or Outlook's logo, also for one added with an app password; a letter for the rest.
+function mailboxIcon(shownName, kind, host = "") {
+  const provider =
+    kind === "gmail" || /(^|\.)(gmail|googlemail)\.com$/.test(host)
+      ? "gmail"
+      : kind === "outlook" || /(^|\.)(outlook|office365)\.com$/.test(host)
+        ? "outlook"
+        : "";
+  if (!provider) return avatarFor(shownName);
+  const icon = element("span", "avatar logo");
+  const image = element("img");
+  image.src = `icons/${provider}.svg`;
+  image.alt = "";
+  icon.append(image);
+  return icon;
+}
+
+// Behind the address of a mailbox added with an app password; the words show on pointing at it.
+function keyIcon() {
+  const key = element("span", "key");
+  key.title = "Added with an app password";
+  key.setAttribute("role", "img");
+  key.setAttribute("aria-label", key.title);
+  key.innerHTML =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="16.5" r="4.5"/><path d="M10.7 13.3 20 4M16 8l3 3"/></svg>';
+  return key;
+}
+
+// The name of a mailbox, and a pencil to change it. Empty goes back to the address.
+function mailboxName(name, label, address) {
+  const line = element("span", "named");
+  const show = () => {
+    const pencil = element("button", "icon-button");
+    pencil.type = "button";
+    pencil.title = "Change the name";
+    pencil.setAttribute("aria-label", `Change the name of ${address}`);
+    pencil.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8.5 19z" /></svg>';
+    pencil.addEventListener("click", edit);
+    line.replaceChildren(element("strong", "", label || address), pencil);
+  };
+  const edit = () => {
+    const input = element("input");
+    input.type = "text";
+    input.maxLength = 40;
+    input.value = label;
+    input.placeholder = "Name, such as Work";
+    input.setAttribute("aria-label", `Name of ${address}`);
+    let done = false;
+    const finish = async (keep) => {
+      if (done) return;
+      done = true;
+      const wanted = input.value.trim();
+      if (!keep || wanted === label) return show();
+      try {
+        await nameMailbox(name, wanted);
+      } catch (error) {
+        toast(error.message);
+      }
+      shownMailboxes = "";
+      check(false);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") finish(true);
+      if (event.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+    line.replaceChildren(input);
+    input.focus();
+  };
+  show();
+  return line;
+}
+
 let shownMailboxes = "";
 function showMailboxes(status) {
   // This runs every few seconds; the list is only drawn again when something changed.
-  const now = JSON.stringify([status.accounts, status.addresses, status.kinds, status.hosts]);
+  const now = JSON.stringify([status.accounts, status.addresses, status.kinds, status.hosts, status.labels]);
   if (now === shownMailboxes) return;
   shownMailboxes = now;
   const names = Object.entries(status.accounts);
@@ -175,8 +243,12 @@ function showMailboxes(status) {
       const row = element("li");
       const address = status.addresses?.[name] || name;
       const words = element("div", "setting");
-      const kind = KINDS[status.kinds?.[name]] ?? "Mailbox";
-      words.append(element("strong", "", address), element("span", "muted", state === "ok" ? kind : `${kind} · ${state}`));
+      const label = status.labels?.[name] ?? "";
+      const title = mailboxName(name, label, address);
+      words.append(title);
+      const details = [label && address, state !== "ok" && state].filter(Boolean).join(" · ");
+      if (details) words.append(element("span", "muted", details));
+      if (status.kinds?.[name] === "imap") (label ? words.lastChild : title).append(keyIcon());
       // A working mailbox needs no label; only one that needs attention gets one.
       const pill = element("span", "pill caution", passing(state) ? "Trying again" : "Needs attention");
       pill.hidden = state === "ok";
@@ -191,6 +263,7 @@ function showMailboxes(status) {
           showPasswordForm(host !== "imap.gmail.com");
           $("passwordAddress").value = address;
           $("passwordHost").value = host;
+          $("passwordName").value = label;
           $("passwordValue").focus();
         } else {
           signIn(kindOfBox);
@@ -208,7 +281,7 @@ function showMailboxes(status) {
         check();
       });
       remove.setAttribute("aria-label", `Remove ${address}`);
-      row.append(avatarFor(address), words, pill, again, remove);
+      row.append(mailboxIcon(label || address, status.kinds?.[name], status.hosts?.[name]), words, pill, again, remove);
       return row;
     }),
   );
@@ -249,8 +322,8 @@ async function check(withHelper = true) {
     pausedUntil = status.paused_until || 0;
     $("alwaysWatch").checked = Boolean(status.always_watch);
     $("alwaysWatch").disabled = false;
-    if (pausedUntil) showState("stopped", "Mailcode is paused", `It starts again by itself at ${clock(pausedUntil)}.`);
-    else showState(count && working === count ? "running" : "stopped", count ? "Mailcode is running" : "Almost ready", mailboxes);
+    if (pausedUntil) showState("stopped", "Sec-Mail is paused", `It starts again by itself at ${clock(pausedUntil)}.`);
+    else showState(count && working === count ? "running" : "stopped", count ? "Sec-Mail is running" : "Almost ready", mailboxes);
     showMailboxes(status);
     checkProblems(); // keep the mark on the toolbar icon in step with what is shown here
     $("signingIn").hidden = !status.signin?.running;
@@ -262,12 +335,12 @@ async function check(withHelper = true) {
     const stopped = (await getSettings()).paused;
     showState(
       "stopped",
-      stopped ? "Mailcode is stopped" : hasHelper ? "Mailcode is not running" : "Not connected",
+      stopped ? "Sec-Mail is stopped" : hasHelper ? "Sec-Mail is not running" : "Not connected",
       stopped ? "No codes are fetched until you start it again." : error.message,
     );
     $("mailboxCount").hidden = true;
     $("tileMailboxes").textContent = "–";
-    $("mailboxes").replaceChildren(emptyRow("Not available", "Mailboxes show here once Mailcode is running."));
+    $("mailboxes").replaceChildren(emptyRow("Not available", "Mailboxes show here once Sec-Mail is running."));
     $("formMessage").textContent = error.message;
     $("formMessage").className = "warn";
     return null;
@@ -279,12 +352,12 @@ $("power").addEventListener("click", async () => {
     try {
       await pause(0);
     } catch (error) {
-      toast(`Mailcode could not resume: ${error.message}`);
+      toast(`Sec-Mail could not resume: ${error.message}`);
       return;
     }
     pausedUntil = 0;
     await check();
-    toast("Mailcode is running");
+    toast("Sec-Mail is running");
     return;
   }
   $("power").disabled = true;
@@ -293,7 +366,7 @@ $("power").addEventListener("click", async () => {
   else await startService();
   $("power").disabled = false;
   const status = await check();
-  toast(status ? "Mailcode is running" : "Mailcode is stopped");
+  toast(status ? "Sec-Mail is running" : "Sec-Mail is stopped");
 });
 
 $("autostart").addEventListener("change", async () => {
@@ -309,25 +382,21 @@ function showChooser() {
   $("passwordForm").hidden = true;
   $("passwordBack").hidden = true;
   $("addTitle").textContent = "Add a mailbox";
-  // Gmail signs in with one click when a Google app is set up on this computer;
-  // otherwise it goes the app-password way, which needs none.
-  $("gmailHow").textContent = canAdd.gmail
-    ? "Sign in on Google's page. Read-only access."
-    : "Connect with an app password. Takes about a minute.";
-  $("gmailPasswordLink").hidden = !canAdd.gmail;
+  // Signing in on Google's page needs a Google app set up on this computer.
+  $("gmailSignInLink").hidden = !canAdd.gmail;
 }
 
 function showPasswordForm(other) {
   $("chooser").hidden = true;
   $("passwordForm").hidden = false;
   $("passwordBack").hidden = false;
-  $("addTitle").textContent = other ? "Another email provider" : "Gmail with an app password";
+  $("addTitle").textContent = other ? "Another email provider" : "Add Gmail";
   $("gmailSteps").hidden = other;
   $("otherSteps").hidden = !other;
   $("hostRow").hidden = !other;
   $("passwordAddress").placeholder = other ? "you@example.com" : "you@gmail.com";
   $("passwordMessage").textContent = "";
-  $("passwordAddress").focus();
+  $("passwordName").focus();
 }
 
 $("addMailbox").addEventListener("click", () => {
@@ -337,8 +406,13 @@ $("addMailbox").addEventListener("click", () => {
 });
 $("addClose").addEventListener("click", () => $("addDialog").close());
 $("passwordBack").addEventListener("click", showChooser);
-$("chooseGmail").addEventListener("click", () => (canAdd.gmail ? signIn("gmail") : showPasswordForm(false)));
-$("gmailPasswordLink").addEventListener("click", () => showPasswordForm(false));
+// Gmail: Google's page for making the app password opens in a new tab, and the
+// form waits here for it.
+$("chooseGmail").addEventListener("click", () => {
+  showPasswordForm(false);
+  chrome.tabs.create({ url: $("appPasswordLink").href });
+});
+$("gmailSignInLink").addEventListener("click", () => signIn("gmail"));
 $("chooseOutlook").addEventListener("click", () => signIn("outlook"));
 $("chooseOther").addEventListener("click", () => showPasswordForm(true));
 // A click on the dimmed area around the dialog closes it.
@@ -389,7 +463,7 @@ $("passwordForm").addEventListener("submit", async (event) => {
   try {
     const address = $("passwordAddress").value.trim();
     const host = $("hostRow").hidden ? "" : $("passwordHost").value.trim();
-    await addMailboxWithPassword(address, $("passwordValue").value, host);
+    await addMailboxWithPassword(address, $("passwordValue").value, host, $("passwordName").value.trim());
     $("passwordForm").reset();
     $("addDialog").close();
     toast(`Added ${address}`);
@@ -452,7 +526,7 @@ async function showTrusted() {
         await untrustSender(site, sender);
         toast("Removed");
       });
-      row.append(avatarFor(sender), words, remove);
+      row.append(words, remove);
       return row;
     }),
   );
@@ -500,31 +574,31 @@ $("alwaysWatch").addEventListener("change", async () => {
   }
 });
 
-// One line of the check: a tick or a warning, what was looked at, and what to do about it.
+// One line of the check: a tick and what was looked at, or a warning and what to do about it.
 function checkLine(good, title, text) {
-  const row = element("li");
+  const row = element("li", good ? "ok-line" : "");
   const mark = element("span", good ? "tick" : "tick bad");
   mark.innerHTML = good
     ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.1" /></svg>';
   row.append(mark);
   const words = element("div", "setting");
-  words.append(element("strong", "", title), element("span", "muted", text));
+  words.append(element("strong", "", title));
+  if (!good) words.append(element("span", "muted", text));
   row.append(words);
   return row;
 }
 
 $("checkAll").addEventListener("click", async () => {
   $("checkAll").disabled = true;
-  $("checkResults").hidden = false;
-  $("checkResults").replaceChildren(checkLine(true, "Checking…", "This takes a few seconds."));
+  $("checkAll").textContent = "Checking…";
   const lines = [];
 
   const info = await helper({ cmd: "info" });
   lines.push(
     info
-      ? checkLine(true, "Mailcode is installed on this computer", "The extension can find and start it by itself.")
-      : checkLine(false, "The installer has not been run", `${onMac("Double-click", "Run")} ${INSTALLER} in the Mailcode folder. Until then Mailcode cannot start itself.`),
+      ? checkLine(true, "Sec-Mail is installed on this computer", "The extension can find and start it by itself.")
+      : checkLine(false, "The installer has not been run", `${onMac("Double-click", "Run")} ${INSTALLER} in the Sec-Mail folder. Until then Sec-Mail cannot start itself.`),
   );
 
   let status = null;
@@ -532,7 +606,7 @@ $("checkAll").addEventListener("click", async () => {
     status = await getStatus();
     lines.push(
       status.paused_until
-        ? checkLine(false, "Mailcode is paused", `It starts again at ${clock(status.paused_until)}. Use Resume on the Overview to start it now.`)
+        ? checkLine(false, "Sec-Mail is paused", `It starts again at ${clock(status.paused_until)}. Use Resume on the Overview to start it now.`)
         : checkLine(true, "The service is running", "It is reading your mailboxes when a page asks for a code."),
     );
   } catch (error) {
@@ -549,7 +623,7 @@ $("checkAll").addEventListener("click", async () => {
       lines.push(
         state === "ok"
           ? checkLine(true, `${address} can be read`, "Codes sent to this mailbox will be found.")
-          : checkLine(false, `${address} cannot be read`, passing(state) ? `${state} Mailcode keeps trying by itself.` : `${state} Open Mailboxes and click "Sign in again".`),
+          : checkLine(false, `${address} cannot be read`, passing(state) ? `${state} Sec-Mail keeps trying by itself.` : `${state} Open Mailboxes and click "Sign in again".`),
       );
     }
   }
@@ -557,8 +631,8 @@ $("checkAll").addEventListener("click", async () => {
   if (info) {
     lines.push(
       info.autostart
-        ? checkLine(true, onMac("Mailcode starts with Windows", "Mailcode starts when you log in"), "It is ready after every restart.")
-        : checkLine(false, onMac("Mailcode does not start with Windows", "Mailcode does not start when you log in"), `Switch on ${onMac("Start with Windows", "Start when you log in")} above, or you will have to start it by hand.`),
+        ? checkLine(true, onMac("Sec-Mail starts with Windows", "Sec-Mail starts when you log in"), "It is ready after every restart.")
+        : checkLine(false, onMac("Sec-Mail does not start with Windows", "Sec-Mail does not start when you log in"), `Switch on ${onMac("Start with Windows", "Start when you log in")} above, or you will have to start it by hand.`),
     );
   }
 
@@ -566,7 +640,7 @@ $("checkAll").addEventListener("click", async () => {
   lines.push(
     stored.autoFill
       ? checkLine(true, "Codes are filled in automatically", "Pages that ask for a code get it without a click.")
-      : checkLine(false, "Automatic filling is switched off", "Codes only come when you click the Mailcode button or icon. Switch it on under Sign-in pages."),
+      : checkLine(false, "Automatic filling is switched off", "Codes only come when you click the Sec-Mail button or icon. Switch it on under Sign-in pages."),
   );
 
   const keys = (await chrome.commands.getAll()).find((command) => command.name === "grab-code")?.shortcut;
@@ -580,13 +654,19 @@ $("checkAll").addEventListener("click", async () => {
   lines.push(
     version
       ? checkLine(false, `Version ${version} is available`, `Download it from GitHub and run ${INSTALLER} again.`)
-      : checkLine(true, `Mailcode ${chrome.runtime.getManifest().version} is the newest version known`, "Nothing to update."),
+      : checkLine(true, `Sec-Mail ${chrome.runtime.getManifest().version} is the newest version known`, "Nothing to update."),
   );
 
-  $("checkResults").replaceChildren(...lines);
+  // What needs fixing comes first, and opens by itself. When all is well one line says so.
+  const problems = lines.filter((line) => line.querySelector(".bad"));
+  $("checkResults").replaceChildren(...problems, ...lines.filter((line) => !problems.includes(line)));
+  $("checkSummary").textContent = problems.length
+    ? `${problems.length} ${problems.length === 1 ? "thing needs" : "things need"} attention`
+    : `Everything is working. ${lines.length} things checked.`;
+  $("checkFold").open = problems.length > 0;
+  $("checkFold").hidden = false;
+  $("checkAll").textContent = "Check again";
   $("checkAll").disabled = false;
-  const problems = lines.filter((line) => line.querySelector(".bad")).length;
-  toast(problems ? `${problems} ${problems === 1 ? "thing needs" : "things need"} attention` : "Everything is working");
 });
 
 // ---- Sites with their own rule -----------------------------------------------------
@@ -595,7 +675,7 @@ async function showSiteRules() {
   const rules = Object.entries(await siteRules());
   if (!rules.length) {
     $("siteRules").replaceChildren(
-      emptyRow("None", 'In the Mailcode popup, "On this site" lets you turn Mailcode off for a site or make it ask first.'),
+      emptyRow("None", 'In the Sec-Mail popup, "On this site" lets you turn Sec-Mail off for a site or make it ask first.'),
     );
     return;
   }
@@ -603,14 +683,14 @@ async function showSiteRules() {
     ...rules.map(([site, rule]) => {
       const row = element("li");
       const words = element("div", "setting");
-      words.append(element("strong", "", site), element("span", "muted", rule === "never" ? "Mailcode is off here" : "Always asks before filling"));
+      words.append(element("strong", "", site), element("span", "muted", rule === "never" ? "Sec-Mail is off here" : "Always asks before filling"));
       const remove = element("button", "quiet", "Back to automatic");
       remove.addEventListener("click", async () => {
         await collapse(row);
         await setSiteRule(site, "auto");
         toast("Saved");
       });
-      row.append(avatarFor(site), words, remove);
+      row.append(words, remove);
       return row;
     }),
   );
@@ -633,11 +713,11 @@ async function showHistory() {
   const month = entries.filter((entry) => Date.now() - entry.when < 30 * 24 * 3600 * 1000);
   const filled = month.filter((entry) => entry.how === "filled").length;
   $("historySummary").textContent = entries.length
-    ? `In the last 30 days Mailcode helped ${month.length} ${month.length === 1 ? "time" : "times"} and typed in ${filled} ${filled === 1 ? "code" : "codes"}.`
+    ? `In the last 30 days Sec-Mail helped ${month.length} ${month.length === 1 ? "time" : "times"} and typed in ${filled} ${filled === 1 ? "code" : "codes"}.`
     : "";
   $("clearHistory").hidden = !entries.length;
   if (!entries.length) {
-    $("history").replaceChildren(emptyRow("Nothing yet", "The sites Mailcode helps you sign in to will be listed here."));
+    $("history").replaceChildren(emptyRow("Nothing yet", "The sites Sec-Mail helps you sign in to will be listed here."));
     return;
   }
   $("history").replaceChildren(
@@ -650,7 +730,7 @@ async function showHistory() {
         element("span", "muted", entry.sender ? `${entry.kind === "link" ? "Link" : "Code"} from ${entry.sender}` : entry.kind === "link" ? "Link" : "Code"),
       );
       const how = element("span", entry.how === "filled" ? "pill good" : "pill plain", HOW[entry.how] ?? entry.how);
-      row.append(avatarFor(site), words, how, element("span", "when", whenText(entry.when)));
+      row.append(words, how, element("span", "when", whenText(entry.when)));
       return row;
     }),
   );
@@ -687,7 +767,7 @@ async function showUpdate() {
   const version = await newerVersion();
   $("updateBanner").hidden = !version;
   $("updateBanner").href = DOWNLOAD_PAGE;
-  $("updateTitle").textContent = version ? `Mailcode ${version} is available` : "";
+  $("updateTitle").textContent = version ? `Sec-Mail ${version} is available` : "";
 }
 $("updateCheck").addEventListener("change", async () => {
   await chrome.storage.local.set({ updateCheck: $("updateCheck").checked });

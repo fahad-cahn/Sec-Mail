@@ -1,4 +1,4 @@
-"""Draw Mailcode's icons (an M whose middle is an envelope flap) without any extra library.
+"""Draw Sec-Mail's icons (the Secfinity logo) without any extra library.
 
 Writes the extension's PNG icons and the .ico file the tray icon uses.
 
@@ -12,14 +12,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PNG_DIR = ROOT / "extension" / "icons"
 ICO_FILE = ROOT / "receiver" / "src" / "mailcode" / "mailcode.ico"
-INK = (17, 17, 19)
-WHITE = (255, 255, 255)
-# The flap of the envelope: the soft light Mailcode shows when mail is moving.
-LIGHT = ((139, 108, 255), (58, 160, 255), (43, 214, 180))
+# The two halves of the logo, on a grid of 36. The lower one is the upper one turned around.
+UPPER = (117, 55, 214)
+LOWER = (92, 39, 179)
 
-# The mark is an M whose middle is an envelope's flap, on a grid of 24.
-SIDES = (((6.4, 17.3), (6.4, 7.4)), ((17.6, 17.3), (17.6, 7.4)))
-FLAP = (((6.4, 7.4), (12.0, 13.4)), ((12.0, 13.4), (17.6, 7.4)))
+
+def upper(x: float, y: float) -> bool:
+    if not (5 <= x <= 35 and 1 <= y <= 17):
+        return False
+    if x < 13:
+        return (x - 13) ** 2 + (y - 9) ** 2 <= 8**2
+    if x > 24 and y > 6:
+        return (x - 24) ** 2 + (y - 6) ** 2 <= 11**2
+    return True
+
+
+def lower(x: float, y: float) -> bool:
+    return upper(36 - x, 36 - y)
 
 
 def coverage(inside, x: int, y: int, samples: int = 5) -> float:
@@ -32,46 +41,16 @@ def coverage(inside, x: int, y: int, samples: int = 5) -> float:
     return hits / samples**2
 
 
-def from_line(px: float, py: float, line) -> float:
-    """The distance from a point to a line with two ends."""
-    (ax, ay), (bx, by) = line
-    along = max(0.0, min(1.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-    return ((px - ax - along * (bx - ax)) ** 2 + (py - ay - along * (by - ay)) ** 2) ** 0.5
-
-
-def light(part: float) -> tuple[int, int, int]:
-    """The colour at `part` (0 to 1) of the way across the flap."""
-    place = max(0.0, min(0.9999, part)) * (len(LIGHT) - 1)
-    first, rest = int(place), place - int(place)
-    return tuple(round(a + (b - a) * rest) for a, b in zip(LIGHT[first], LIGHT[first + 1]))
-
-
-def mix(under, over, amount: float):
-    return tuple(round(u + (o - u) * amount) for u, o in zip(under, over))
-
-
 def pixels(size: int) -> list[list[tuple[int, int, int, int]]]:
     """The icon as rows of (red, green, blue, alpha), top row first."""
-    unit = size / 24
-    radius = size * 0.27
-    half = (1.5 if size <= 24 else 1.25) * unit  # a little bolder where it is tiny
-
-    def tile(px, py):
-        cx = min(max(px, radius), size - radius)
-        cy = min(max(py, radius), size - radius)
-        return (px - cx) ** 2 + (py - cy) ** 2 <= radius**2
-
-    def near(lines):
-        return lambda px, py: any(from_line(px / unit, py / unit, line) * unit <= half for line in lines)
-
-    sides, flap = near(SIDES), near(FLAP)
+    unit = size / 36
     rows = []
     for y in range(size):
         row = []
         for x in range(size):
-            colour = mix(INK, light(((x + 0.5) / unit - 5.2) / 13.6), coverage(flap, x, y))
-            colour = mix(colour, WHITE, coverage(sides, x, y))
-            row.append((*colour, round(coverage(tile, x, y) * 255)))
+            top = coverage(lambda px, py: upper(px / unit, py / unit), x, y)
+            bottom = coverage(lambda px, py: lower(px / unit, py / unit), x, y)
+            row.append((*(UPPER if top >= bottom else LOWER), round(min(1.0, top + bottom) * 255)))
         rows.append(row)
     return rows
 

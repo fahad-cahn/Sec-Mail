@@ -5,7 +5,7 @@
 
 (() => {
   // Some sites put their sign-in box in a frame loaded from another address.
-  // Mailcode works inside such a frame too, but not in the tiny frames pages
+  // Sec-Mail works inside such a frame too, but not in the tiny frames pages
   // use for adverts and tracking.
   const inFrame = window.top !== window;
   if (inFrame && (window.innerWidth < 200 || window.innerHeight < 60)) return;
@@ -206,7 +206,7 @@
   function findField() {
     const inputs = allInputs().filter(usable);
 
-    // Mailcode only helps when there is reason to think a code was sent to
+    // Sec-Mail only helps when there is reason to think a code was sent to
     // you: the page says so, or you just typed your email address on this site.
     // How much proof is needed depends on how sure the box's own name is.
     const typed = typedAddressLately();
@@ -413,27 +413,24 @@
       * { box-sizing: border-box; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
       button { font: inherit; cursor: pointer; }
 
-      /* The button: Mailcode's mark, black in every theme. */
+      /* The button: the logo on white, so it stands out on light and dark pages. */
       #button {
         position: fixed; top: 0; left: 0; width: 26px; height: 26px; padding: 0;
         display: none; align-items: center; justify-content: center;
-        border: 0; border-radius: 8px; background: #111113; color: #fff;
-        box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 3px 10px rgba(17,17,19,.28);
+        border: 0; border-radius: 8px; background: #fff; color: #fff;
+        box-shadow: 0 0 0 1px rgba(17,17,19,.14), 0 3px 10px rgba(17,17,19,.22);
         transition: background .25s, scale .5s var(--bounce);
         animation: pop .6s var(--bounce);
       }
       #button:hover { scale: 1.12; }
       #button:active { scale: .92; transition-duration: .08s; }
-      #button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
-      #button svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-      #flap { d: path("M6.4 7.4 12 13.4 17.6 7.4"); transition: d .6s var(--bounce); }
-      #button:hover #flap { d: path("M6.4 7.4 12 4.6 17.6 7.4"); }
-      #button[data-state="watching"] #flap, #button[data-state="busy"] #flap { animation: flap 1.5s var(--spring) infinite alternate; }
+      #button:focus-visible { outline: 2px solid #8f5cf0; outline-offset: 2px; }
+      #button svg { width: 17px; height: 17px; }
+      /* Waiting: an outline that breathes. Faster and stronger when you asked for the code. */
+      #button[data-state="watching"]::before { content: ""; position: absolute; inset: -3px; border-radius: 11px; border: 1.5px solid #8f5cf0; animation: blink 1.6s ease-in-out infinite alternate; }
       #button[data-state="busy"]::before {
-        content: ""; position: absolute; inset: -4px; border-radius: 12px; padding: 2px;
-        background: conic-gradient(transparent 30%, #8b6cff, #3aa0ff, #2bd6b4, transparent);
-        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-        animation: blink 1.2s ease-in-out infinite alternate;
+        content: ""; position: absolute; inset: -4px; border-radius: 12px; border: 2px solid #8f5cf0;
+        animation: blink .8s ease-in-out infinite alternate;
       }
       #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
       #button[data-state="done"] { background: #0b7a4b; }
@@ -442,10 +439,10 @@
       #button[data-state="done"]::after { content: "✓"; }
       #button[data-state="failed"]::after { content: "!"; }
       @keyframes pop { from { scale: .3; opacity: 0; } }
-      @keyframes blink { from { opacity: .35; } }
-      @keyframes flap { from { d: path("M6.4 7.4 12 13.4 17.6 7.4"); } to { d: path("M6.4 7.4 12 4.6 17.6 7.4"); } }
+      @keyframes blink { from { opacity: .15; } }
 
-      /* The card follows the computer's light or dark setting, or the one chosen in Mailcode. */
+
+      /* The card follows the computer's light or dark setting, or the one chosen in Sec-Mail. */
       #card {
         color-scheme: light dark;
         --paper: light-dark(#ffffff, #17171a); --sunken: light-dark(#f4f4f5, #26262b);
@@ -463,7 +460,7 @@
       #card[data-tone="warn"] { --tone: light-dark(#a86400, #f0b75e); }
       @keyframes card-in { from { opacity: 0; transform: translate(26px, -10px) scale(.92); } }
       #head { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
-      #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+      #card[data-tone="warn"] #title { color: var(--tone); }
       #close {
         margin: -4px -6px -4px auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none;
         color: var(--muted); font-size: 18px; line-height: 1;
@@ -485,19 +482,19 @@
       #actions button:hover { border-color: var(--ink); }
       #actions button:active { scale: .94; }
       #actions #primary { background: var(--ink); border-color: transparent; color: var(--on-ink); }
-      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
+      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #8f5cf0; outline-offset: 2px; }
       #foot { height: 17px; margin: 0 -17px; display: flex; align-items: end; }
       #timer { width: 100%; height: 3px; background: var(--tone); transform-origin: left; }
       @keyframes drain { to { transform: scaleX(0); } }
       @media (prefers-reduced-motion: reduce) {
-        #button, #button::before, #button::after, #flap, #card, #code span { animation: none !important; transition: none !important; }
+        #button, #button::before, #button::after, #card, #code span { animation: none !important; transition: none !important; }
       }
     </style>
-    <button id="button" type="button" title="Mailcode: get the emailed code" aria-label="Mailcode: get the emailed code">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="5.2" y1="0" x2="18.8" y2="0"><stop stop-color="#8b6cff"/><stop offset=".5" stop-color="#3aa0ff"/><stop offset="1" stop-color="#2bd6b4"/></linearGradient></defs><path id="flap" stroke="url(#light)" d="M6.4 7.4 12 13.4 17.6 7.4"/><path d="M6.4 17.3V7.4M17.6 17.3V7.4"/></svg>
+    <button id="button" type="button" title="Sec-Mail: get the emailed code" aria-label="Sec-Mail: get the emailed code">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#7537d6" d="M13 1h22v5a11 11 0 0 1-11 11H13A8 8 0 0 1 13 1Z"/><path fill="#5c27b3" d="M23 35H1v-5a11 11 0 0 1 11-11h11a8 8 0 0 1 0 16Z"/></svg>
     </button>
     <div id="card" role="status">
-      <div id="head"><span id="dot"></span><span id="title"></span><button id="close" type="button" aria-label="Close">×</button></div>
+      <div id="head"><span id="title"></span><button id="close" type="button" aria-label="Close">×</button></div>
       <div id="code"></div>
       <div id="detail"></div>
       <div id="actions"><button id="primary" type="button"></button><button id="secondary" type="button"></button></div>
@@ -772,6 +769,13 @@
     return { filled: false };
   }
 
+  // The outline around the button says that the search is on. Only where there is
+  // no button (no code field on the page) does a card have to say it.
+  function showLooking() {
+    if (ui("button").style.display === "flex") hideCard();
+    else card({ title: "Looking for the code…", seconds: 0 });
+  }
+
   // The user asked: by the button, the shortcut or the popup.
   async function grab() {
     if (busy) return;
@@ -779,19 +783,19 @@
       // The background wait is mid-request; it hands over as soon as it returns.
       wantedNow = true;
       setState("busy");
-      card({ title: "Looking for the emailed code…", detail: "This can take up to 30 seconds.", seconds: 0 });
+      showLooking();
       return;
     }
     busy = true;
     setState("busy");
-    card({ title: "Looking for the emailed code…", detail: "This can take up to 30 seconds.", seconds: 0 });
+    showLooking();
     try {
       const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto: false, to: addressOnPage() });
-      apply(delivery ?? { kind: "none", text: "Mailcode did not answer." });
+      apply(delivery ?? { kind: "none", text: "Sec-Mail did not answer." });
     } catch {
       // The extension was reloaded or removed while this page stayed open.
       setState("");
-      card({ title: "Mailcode was updated", detail: "Reload this page and try again.", tone: "warn" });
+      card({ title: "Sec-Mail was updated", detail: "Reload this page and try again.", tone: "warn" });
     } finally {
       busy = false;
     }
@@ -859,10 +863,10 @@
       mount();
       reply(apply(message.delivery));
     } else if (message?.type === "mailcode-status") {
-      // For the popup: what Mailcode sees on this page.
+      // For the popup: what Sec-Mail sees on this page.
       reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching, address: addressOnPage() });
     } else if (message?.type === "mailcode-diagnose") {
-      // For "Report a problem": what the page looks like to Mailcode. No text
+      // For "Report a problem": what the page looks like to Sec-Mail. No text
       // from the page, no values, nothing that says who the user is.
       const inputs = allInputs().filter(usable);
       const found = findField();

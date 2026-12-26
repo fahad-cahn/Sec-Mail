@@ -4,7 +4,7 @@
     python -m mailcode.mac uninstall   what Uninstall.command runs
     python -m mailcode.mac restart     stop and start the service and the menu-bar icon
 
-On a Mac, Mailcode starts at login through a "launch agent" (one small file
+On a Mac, Sec-Mail starts at login through a "launch agent" (one small file
 in ~/Library/LaunchAgents). It starts the menu-bar icon, which starts the
 service. Nothing here needs an administrator password.
 """
@@ -73,7 +73,7 @@ def support_folder() -> Path:
 
 
 def register_helper() -> list[str]:
-    """Tell the browsers where Mailcode's helper is. Returns the browsers told."""
+    """Tell the browsers where Sec-Mail's helper is. Returns the browsers told."""
     native = settings.DATA_DIR / "native"
     native.mkdir(parents=True, exist_ok=True)
     wrapper = native / "host.sh"
@@ -82,14 +82,14 @@ def register_helper() -> list[str]:
     manifest = json.dumps(
         {
             "name": HOST_NAME,
-            "description": "Mailcode: lets the extension find and start its local service",
+            "description": "Sec-Mail: lets the extension find and start its local service",
             "path": str(wrapper),
             "type": "stdio",
             "allowed_origins": [f"chrome-extension://{extension_id()}/"],
         },
         indent=2,
     )
-    # The service and the menu-bar icon read this copy to know which extension is Mailcode's.
+    # The service and the menu-bar icon read this copy to know which extension is Sec-Mail's.
     (native / f"{HOST_NAME}.json").write_text(manifest, encoding="utf-8")
     told = []
     for browser, folder in BROWSER_FOLDERS.items():
@@ -138,7 +138,7 @@ def autostart_on() -> bool:
 
 
 def set_autostart(on: bool) -> None:
-    """Start Mailcode at login, or not. What is running now is left as it is."""
+    """Start Sec-Mail at login, or not. What is running now is left as it is."""
     if not on:
         AGENT_FILE.unlink(missing_ok=True)
         return
@@ -157,7 +157,7 @@ def set_autostart(on: bool) -> None:
 
 
 def _mailcode_processes() -> list[int]:
-    """Mailcode's own service and menu-bar icon, started from this folder's Python."""
+    """Sec-Mail's own service and menu-bar icon, started from this folder's Python."""
     listing = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
     found = []
     for line in listing.splitlines():
@@ -253,7 +253,7 @@ def install() -> None:
     print(f"Helper registered for: {', '.join(told)}")
     print(f"Extension folder: {EXTENSION}")
     if not running(settings.load()["port"]):
-        sys.exit(f"Mailcode's service did not start. The reason is in {settings.DATA_DIR / 'mailcode.log'}")
+        sys.exit(f"Sec-Mail's service did not start. The reason is in {settings.DATA_DIR / 'mailcode.log'}")
 
 
 def uninstall(delete_data: bool) -> None:
@@ -269,7 +269,7 @@ def uninstall(delete_data: bool) -> None:
 
 def main() -> None:
     if sys.platform != "darwin":
-        sys.exit("This part of Mailcode is for macOS. On Windows, use Install.cmd.")
+        sys.exit("This part of Sec-Mail is for macOS. On Windows, use Install.cmd.")
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "install":
         install()

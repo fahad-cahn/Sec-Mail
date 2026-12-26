@@ -22,7 +22,7 @@ from mailcode import config as settings
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Connect a mailbox to Mailcode, read-only.")
+    parser = argparse.ArgumentParser(description="Connect a mailbox to Sec-Mail, read-only.")
     parser.add_argument("kind", choices=["gmail", "outlook"])
     parser.add_argument("name", nargs="?", help="your own short name for this mailbox")
     parser.add_argument("--google-credentials", metavar="FILE")
@@ -47,7 +47,7 @@ def main() -> None:
     except accounts.AccountError as error:
         sys.exit(str(error))
     print(f"\nSigned in as {entry['address'] or 'your account'}, saved as '{entry['name']}' (read-only).")
-    print("A running Mailcode service picks it up after a restart (scripts\\autostart.ps1).")
+    print("A running Sec-Mail service picks it up after a restart (scripts\\autostart.ps1).")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Turn a raw email (as it sits in a file or comes over IMAP) into the parts Mailcode uses."""
+"""Turn a raw email (as it sits in a file or comes over IMAP) into the parts Sec-Mail uses."""
 
 import email
 import email.policy

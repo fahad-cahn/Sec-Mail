@@ -1,8 +1,8 @@
-"""Mailcode's icon in the Mac's menu bar (the Mac's version of tray.py).
+"""Sec-Mail's icon in the Mac's menu bar (the Mac's version of tray.py).
 
 Click it to:
   - copy the newest emailed code, for a program that is not in the browser
-  - pause Mailcode for an hour, or start and stop it
+  - pause Sec-Mail for an hour, or start and stop it
   - open the settings
 
 It also brings the service back if it ever stops by accident and, when
@@ -52,7 +52,7 @@ def build():
     class Menubar(rumps.App):
         def __init__(self):
             icon = str(ICON_FILE) if ICON_FILE.exists() else None
-            super().__init__("Mailcode", title=None if icon else "Mailcode", icon=icon, quit_button=None)
+            super().__init__("Sec-Mail", title=None if icon else "Sec-Mail", icon=icon, quit_button=None)
             self.config = settings.load()
             self.is_running = False
             self.was_running = False
@@ -62,7 +62,7 @@ def build():
             self.newest: dict | None = None  # the answer to "Copy the newest code", handed over by its thread
             self.ticks = 0
 
-            self.state = rumps.MenuItem("Mailcode is starting…")
+            self.state = rumps.MenuItem("Sec-Mail is starting…")
             self.copy_item = rumps.MenuItem("Copy the newest code", callback=self.copy_newest)
             self.pause_item = rumps.MenuItem("Pause for an hour", callback=self.pause)
             self.power_item = rumps.MenuItem("Stop", callback=self.start_or_stop)
@@ -83,9 +83,9 @@ def build():
             self.is_running = mac.running(self.config["port"])
             if self.is_running:
                 when = time.strftime("%H:%M", time.localtime(self.paused))
-                self.state.title = f"Paused until {when}" if self.paused else "Mailcode is running"
+                self.state.title = f"Paused until {when}" if self.paused else "Sec-Mail is running"
             else:
-                self.state.title = "Mailcode is stopped"
+                self.state.title = "Sec-Mail is stopped"
             self.copy_item.set_callback(self.copy_newest if self.is_running else None)
             self.pause_item.set_callback(self.pause if self.is_running else None)
             self.pause_item.title = "Resume" if self.paused else "Pause for an hour"
@@ -111,7 +111,7 @@ def build():
                     item = ask(self.config, "/v1/unseen", timeout=2).get("item")
                     if item and item["key"] not in self.noticed:
                         self.noticed.add(item["key"])
-                        mac.notice(f"Code {item['code']}", f"From {sender_of(item)}. Copy it from the Mailcode icon in the menu bar.")
+                        mac.notice(f"Code {item['code']}", f"From {sender_of(item)}. Copy it from the Sec-Mail icon in the menu bar.")
             elif self.was_running and not stopped_on_purpose() and time.time() - self.restarted_at > 30:
                 # It was running and nobody asked it to stop: it crashed. Bring it back.
                 self.restarted_at = time.time()
@@ -131,7 +131,7 @@ def build():
                 copied = mac.copy_text(item["code"])
                 mac.notice(f"Code {item['code']}" + (" copied" if copied else ""), f"From {sender_of(item)}.")
             elif item.get("paused_until"):
-                mac.notice("Mailcode is paused", "Resume it from this menu first.")
+                mac.notice("Sec-Mail is paused", "Resume it from this menu first.")
             else:
                 mac.notice("No new code", "No email with a code arrived in the last few minutes.")
 
@@ -163,7 +163,7 @@ def main() -> None:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return
-    (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Mailcode means it should run
+    (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # starting Sec-Mail means it should run
     mac.start_service(settings.load()["port"])
     try:
         # A menu-bar program, not one with a Dock icon.

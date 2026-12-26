@@ -31,11 +31,10 @@ from urllib.parse import parse_qs, urlsplit
 
 from mailcode import config as settings
 from mailcode import firefox
-from mailcode.accounts import AccountError, SignIns, add_with_password
+from mailcode.accounts import AccountError, SignIns, add_with_password, label_of, set_label
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder, readable
 from mailcode import updates
-from mailcode.practice import page as practice_page
 
 MAX_WAIT = 60
 log = logging.getLogger("mailcode")
@@ -54,7 +53,7 @@ def _answering(handle):
         except Exception:
             log.exception("A request failed")
             try:
-                self._send(500, {"error": "Something went wrong in Mailcode (see mailcode.log)."})
+                self._send(500, {"error": "Something went wrong in Sec-Mail (see mailcode.log)."})
             except OSError:
                 pass
 
@@ -64,7 +63,9 @@ def _answering(handle):
 class Handler(BaseHTTPRequestHandler):
     finder: Finder
     signins: SignIns
-    extension: str = ""  # the one extension allowed to call, e.g. "chrome-extension://abc…"; "" before installing
+    # The extension allowed to call, e.g. "chrome-extension://abc…". More than one ID after its
+    # folder was renamed; none before installing.
+    extensions: tuple[str, ...] = ()
     token: str
     port: int
 
@@ -88,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _is_our_firefox(origin: str) -> bool:
         # In Firefox the extension's address differs on every computer; the
-        # helper wrote down the ones that are Mailcode's (see firefox.py).
+        # helper wrote down the ones that are Sec-Mail's (see firefox.py).
         return origin.startswith("moz-extension://") and origin in firefox.known_origins()
 
     def _allowed(self) -> bool:
@@ -102,9 +103,9 @@ class Handler(BaseHTTPRequestHandler):
         if origin and not origin.startswith(EXTENSION_ORIGINS):
             self._send(403, {"error": "forbidden"})
             return False
-        # Once installed, only the Mailcode extension itself is listened to,
+        # Once installed, only the Sec-Mail extension itself is listened to,
         # not any other extension that might have got hold of the token.
-        if origin and self.extension and origin != self.extension and not self._is_our_firefox(origin):
+        if origin and self.extensions and origin not in self.extensions and not self._is_our_firefox(origin):
             self._send(403, {"error": "forbidden"})
             return False
         sent = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -141,6 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                         str(body.get("address", "")),
                         str(body.get("password", "")),
                         str(body.get("host", "")),
+                        str(body.get("label", "")),
                     )
                     self.finder.reload()
                     log.info("Mailbox added: %s (app password)", entry["name"])
@@ -148,6 +150,13 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.signins.start(kind)
                     self._send(202, {"started": True})
+            except AccountError as error:
+                self._send(409, {"error": str(error)})
+        elif url.path == "/v1/mailboxes/name":
+            body = self._body()
+            try:
+                set_label(self.finder.config, str(body.get("name", "")), str(body.get("label", "")))
+                self._send(200, {"named": True})
             except AccountError as error:
                 self._send(409, {"error": str(error)})
         elif url.path == "/v1/pause":
@@ -173,29 +182,6 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=self.server.shutdown, daemon=True).start()
         else:
             self._send(404, {"error": "not_found"})
-
-    def _practice(self) -> None:
-        """The practice sign-in page. It is a page for a person, so it has no token;
-        it is only served to a browser tab opened on this computer, never to a
-        request made from inside some other website."""
-        host = self.headers.get("Host", "")
-        opened_as_a_tab = (
-            host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
-            and not self.headers.get("Origin")
-            and self.headers.get("Sec-Fetch-Dest", "document") == "document"
-            and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
-        )
-        if not opened_as_a_tab:
-            self._send(403, {"error": "forbidden"})
-            return
-        data = practice_page(self.finder.practice(host.split(":")[0]))
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
-        self.end_headers()
-        self.wfile.write(data)
 
     def _body(self) -> dict:
         try:
@@ -226,9 +212,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
-        if url.path == "/practice":
-            self._practice()
-            return
         if not self._allowed():
             return
         if url.path == "/v1/ping":
@@ -257,6 +240,7 @@ class Handler(BaseHTTPRequestHandler):
                     "accounts": self.finder.status(),
                     "kinds": {a["name"]: a["type"] for a in config["accounts"]},
                     "addresses": {a["name"]: a.get("address", "") for a in config["accounts"]},
+                    "labels": {a["name"]: a["label"] for a in config["accounts"] if a.get("label")},
                     "hosts": {a["name"]: a.get("host", "") for a in config["accounts"] if a["type"] == "imap"},
                     # Which kinds of mailbox can be added with a click right now.
                     "can_add": {
@@ -281,6 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                     "items": [
                         {
                             "account": m.account,
+                            "mailbox": label_of(self.finder.config, m.account),
                             "sender_name": m.sender_name,
                             "sender_email": m.sender_email,
                             "subject": readable(m.subject, 200),
@@ -294,8 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not_found"})
 
-    @staticmethod
-    def _describe(found) -> dict:
+    def _describe(self, found) -> dict:
         message = found.message
         return {
             "code": found.code,
@@ -303,6 +287,7 @@ class Handler(BaseHTTPRequestHandler):
             "link_kind": found.link_kind,
             "key": found.key,
             "account": message.account,
+            "mailbox": label_of(self.finder.config, message.account),
             "sender_name": message.sender_name,
             "sender_email": message.sender_email,
             "subject": message.subject,
@@ -361,9 +346,9 @@ def make_server(config: dict) -> ThreadingHTTPServer:
     try:
         # install.ps1 writes down which extension the helper may talk to; hold the service to the same one.
         registered = json.loads((settings.DATA_DIR / "native" / "com.mailcode.host.json").read_text(encoding="utf-8-sig"))
-        Handler.extension = registered["allowed_origins"][0].rstrip("/")
-    except (OSError, ValueError, KeyError, IndexError):
-        Handler.extension = ""
+        Handler.extensions = tuple(origin.rstrip("/") for origin in registered["allowed_origins"])
+    except (OSError, ValueError, KeyError):
+        Handler.extensions = ()
     Handler.port = config["port"]
     return Server(("127.0.0.1", config["port"]), Handler)
 
@@ -392,9 +377,9 @@ def main() -> None:
     try:
         server = make_server(config)
     except OSError:
-        # The port is taken: almost always Mailcode is already running.
+        # The port is taken: almost always Sec-Mail is already running.
         log.info("Not started: port %s is already in use.", config["port"])
-        _say(f"Mailcode seems to be running already (port {config['port']} is in use).")
+        _say(f"Sec-Mail seems to be running already (port {config['port']} is in use).")
         return
     (settings.DATA_DIR / "stopped").unlink(missing_ok=True)  # running again: forget the note of a stop asked for
 
@@ -421,7 +406,7 @@ def main() -> None:
     threading.Thread(target=restart_when_updated, daemon=True).start()
     names = ", ".join(a["name"] for a in config["accounts"]) or "none yet (run mailcode.signin)"
     log.info("Started on port %s with mailboxes: %s", config["port"], names)
-    _say(f"Mailcode is running on http://127.0.0.1:{config['port']}")
+    _say(f"Sec-Mail is running on http://127.0.0.1:{config['port']}")
     _say(f"Mailboxes: {names}")
     _say("To connect the extension, run:  python -m mailcode.pair")
     _say("Press Ctrl+C to stop.")
@@ -430,7 +415,7 @@ def main() -> None:
     except KeyboardInterrupt:
         _say("\nStopped.")
     except Exception:
-        log.exception("Mailcode stopped because of an error")
+        log.exception("Sec-Mail stopped because of an error")
         raise
     server.server_close()  # gives the port free
     # A stop that was asked for in the same moment wins.

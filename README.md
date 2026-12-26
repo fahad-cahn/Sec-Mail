@@ -1,28 +1,30 @@
-# Mailcode
+# Sec-Mail
 
-**Mailcode types in the codes that websites email you.**
+**Sec-Mail types in the codes that websites email you.**
 
 A website says "we sent a code to your email". You wait a few seconds. The code
 is in the box. You never open your inbox.
 
-![A pretend shop emails a code and Mailcode types it in](docs/images/demo.gif)
+![A pretend shop emails a code and Sec-Mail types it in](docs/images/demo.gif)
 
 *A pretend shop, recorded for real: nobody touches the code box.*
 
-![Mailcode showing a code](docs/images/popup.png)
+![Sec-Mail showing a code](docs/images/popup.png)
 
 - Works in **Chrome**, **Edge**, **Firefox** and **Zen**, on **Windows** and **Mac**.
 - Works with **Gmail**, **Outlook** and other email.
 - Runs on **your own computer**. Your email is not sent anywhere.
 - It can only **read** email. It cannot send or delete anything.
 
-> Mailcode is new and made by one person. It works, but experts have not
+> Sec-Mail is new and made by one person. It works, but experts have not
 > checked it yet. Read [SECURITY.md](SECURITY.md) to see what it can reach.
 
 ## Get it
 
+**Have Claude Code or Codex?** Let it do the work: see [INSTALL.md](INSTALL.md).
+
 **1. Download.** Click the green **Code** button on this page, then
-**Download ZIP**. Unzip it into a folder you will keep, like `C:\Mailcode`.
+**Download ZIP**. Unzip it into a folder you will keep, like `C:\Sec-Mail`.
 
 **2. Install.** Open the folder and double-click **`Install.cmd`**.
 (On a Mac, see [On a Mac](#on-a-mac) below.)
@@ -43,31 +45,30 @@ Gmail, Outlook or another one.
 
 ![Picking a mailbox](docs/images/add-mailbox.png)
 
-The welcome page ends with a **practice page**, so you can watch Mailcode fill
-in a pretend code.
+That is all. The next time a website emails you a code, Sec-Mail types it in.
 
 ### On a Mac
 
 Step 2 is different on a Mac. The rest is the same.
 
-First move the Mailcode folder out of Downloads, Desktop or Documents, into your
+First move the Sec-Mail folder out of Downloads, Desktop or Documents, into your
 home folder (in Finder: Go > Home). macOS can block programs that start at login
 from those three folders, and the installer stops if it is there.
 
 1. Open the **Terminal** app (press Cmd+Space, type `Terminal`, press Enter).
 2. Type `bash` and a space. Do not press Enter yet.
-3. Drag the file **`Install.command`** from the Mailcode folder into the
+3. Drag the file **`Install.command`** from the Sec-Mail folder into the
    Terminal window. Now press **Enter**.
 
 If it says Python is missing, it opens the page to download it. Install
 Python, then do the three steps again.
 
 Your Mac may say that a background item was added, and may ask to use your
-Keychain. Both are Mailcode: it starts when you log in, and it keeps the key
+Keychain. Both are Sec-Mail: it starts when you log in, and it keeps the key
 to your saved sign-ins in the Keychain.
 
-On a Mac, the small black Mailcode icon is in the **menu bar** at the top right,
-not near the clock. To remove Mailcode, do the same three steps with
+On a Mac, the small purple Sec-Mail icon is in the **menu bar** at the top right,
+not near the clock. To remove Sec-Mail, do the same three steps with
 **`Uninstall.command`**.
 
 The Mac version is new. It was tested on a Mac in the cloud, not yet on many
@@ -80,14 +81,14 @@ Do steps 1 and 2 above first. Then, instead of step 3:
 1. Type `about:debugging` in the address bar and press Enter.
 2. Click **This Firefox** on the left (in Zen it says **This Zen**).
 3. Click **Load Temporary Add-on…**
-4. Open the folder **`extension-firefox`** inside the Mailcode folder and
+4. Open the folder **`extension-firefox`** inside the Sec-Mail folder and
    choose the file **`manifest.json`**.
 
-**Good to know:** added this way, Firefox forgets Mailcode every time you
+**Good to know:** added this way, Firefox forgets Sec-Mail every time you
 close the browser, and you do these four steps again. Firefox only keeps an
 add-on for good when Mozilla has signed it. When a signed file named
 `mailcode-firefox.xpi` is on the
-[releases page](https://github.com/fahad-cahn/mailcode/releases), use that
+[releases page](https://github.com/fahad-cahn/Sec-Mail/releases), use that
 instead: drag it into the Firefox window and click **Add**. It stays.
 
 Other browsers built on Firefox (LibreWolf, Waterfox, Floorp) should work the
@@ -100,9 +101,9 @@ Sign in to websites like you always do.
 
 1. The website says it emailed you a code.
 2. Wait a few seconds.
-3. Mailcode types the code in.
+3. Sec-Mail types the code in.
 
-Sometimes Mailcode shows the code in a small card at the top right instead of
+Sometimes Sec-Mail shows the code in a small card at the top right instead of
 typing it. Click **Copy** and paste it yourself.
 
 If the email has a **link** instead of a code, the card shows a
@@ -110,54 +111,54 @@ If the email has a **link** instead of a code, the card shows a
 
 **Nothing happened?** Try one of these:
 
-- Click the small black button next to the code box.
+- Click the small Sec-Mail button next to the code box.
 - Press **Alt+Shift+O**.
-- Click the Mailcode icon at the top of your browser.
+- Click the Sec-Mail icon at the top of your browser.
 
 ## Change things
 
-Click the Mailcode icon at the top of your browser.
+Click the Sec-Mail icon at the top of your browser.
 
-- **On this site:** let Mailcode fill in by itself, ask first, or stay off.
-- **Pause for an hour:** Mailcode rests, then starts again by itself.
+- **On this site:** let Sec-Mail fill in by itself, ask first, or stay off.
+- **Pause for an hour:** Sec-Mail rests, then starts again by itself.
 - **Report a problem:** copies a short note you can send to us.
 - **Settings** (the icon at the top right): add or remove email, see your
   history, pick light or dark, and **Check everything** if something seems off.
-- **Press the button for me** (in the settings): Mailcode also clicks the
+- **Press the button for me** (in the settings): Sec-Mail also clicks the
   page's Verify button, so you click nothing at all.
 
 ![The settings](docs/images/settings.png)
 
-There is also a small black Mailcode icon near the clock. Right-click it to
-start, stop or pause Mailcode.
+There is also a small purple Sec-Mail icon near the clock. Right-click it to
+start, stop or pause Sec-Mail.
 
 **A code for a program that is not in your browser?** Click into its code box
-and press **Ctrl+Alt+O** (Windows only): Mailcode types the newest code there.
+and press **Ctrl+Alt+O** (Windows only): Sec-Mail types the newest code there.
 Look at the notice to see who sent it, then press Enter yourself. Or right-click
-that icon and choose **Copy the newest code**. Mailcode can also show such codes by
+that icon and choose **Copy the newest code**. Sec-Mail can also show such codes by
 itself: switch on **Show codes for other programs** in the settings.
 
 ## Good to know
 
-- Mailcode starts by itself when you turn on your computer.
+- Sec-Mail starts by itself when you turn on your computer.
 - It only types a code into the website that sent it.
 - It only looks at emails from the last 10 minutes.
-- A **!** on the Mailcode icon means an email account needs you to sign in
+- A **!** on the Sec-Mail icon means an email account needs you to sign in
   again. Open the settings and click **Sign in again**.
-- If you move the Mailcode folder, double-click `Install.cmd` (or `Install.command`) again,
-  then on your browser's extensions page **Remove** Mailcode and **Load unpacked** from the
+- If you move the Sec-Mail folder, double-click `Install.cmd` (or `Install.command`) again,
+  then on your browser's extensions page **Remove** Sec-Mail and **Load unpacked** from the
   new place. The browser sees it as a new extension, so its own settings start over; your
   mailboxes stay.
 
 ## Remove it
 
-Double-click **`Uninstall.cmd`**. Then remove Mailcode on your browser's
+Double-click **`Uninstall.cmd`**. Then remove Sec-Mail on your browser's
 extensions page and delete the folder.
 
 ## More
 
 - [What's new](CHANGELOG.md): what changed in each version.
-- [How Mailcode works](docs/HOW-IT-WORKS.md): the details, for the curious.
-- [Security](SECURITY.md): what Mailcode can reach and where things are kept.
+- [How Sec-Mail works](docs/HOW-IT-WORKS.md): the details, for the curious.
+- [Security](SECURITY.md): what Sec-Mail can reach and where things are kept.
 - [Licence](LICENSE): MIT. Free to use and change.
   The typeface, [Figtree](extension/fonts/LICENSE.txt), has its own open licence (OFL 1.1).

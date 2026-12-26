@@ -1,11 +1,11 @@
 <#
-Sets Mailcode up on this computer. Run it once (double-click Install.cmd),
-and again if you move the Mailcode folder.
+Sets Sec-Mail up on this computer. Run it once (double-click Install.cmd),
+and again if you move the Sec-Mail folder.
 
 It does these things, none of which need administrator rights:
   1. Finds Python, and offers to install it when it is missing.
-  2. Builds Mailcode's own Python environment in receiver\.venv.
-  3. Tells Chrome and Edge where Mailcode's helper is, so the extension can
+  2. Builds Sec-Mail's own Python environment in receiver\.venv.
+  3. Tells Chrome and Edge where Sec-Mail's helper is, so the extension can
      find and start the service by itself (no token to copy).
   4. Makes the service start hidden with Windows, and starts it.
   5. Opens the browser's extensions page and copies the extension folder's
@@ -28,7 +28,7 @@ $firefoxes = 'HKCU:\Software\Mozilla\NativeMessagingHosts', 'HKCU:\Software\Zen\
              'HKCU:\Software\LibreWolf\NativeMessagingHosts', 'HKCU:\Software\Waterfox\NativeMessagingHosts'
 
 if ($Uninstall) {
-    'Removing Mailcode from this computer...'
+    'Removing Sec-Mail from this computer...'
     # Stops the service and the icon near the clock, and stops them starting with Windows.
     & (Join-Path $root 'scripts\autostart.ps1') -Remove | Out-Null
     foreach ($key in $browsers + $firefoxes) { Remove-Item (Join-Path $key $hostName) -ErrorAction SilentlyContinue }
@@ -44,8 +44,8 @@ if ($Uninstall) {
         "Your mailbox sign-ins and settings are kept in $data"
     }
     ''
-    'Mailcode is removed. Two things are left for you:'
-    '  1. In the browser, open the extensions page and click "Remove" on Mailcode.'
+    'Sec-Mail is removed. Two things are left for you:'
+    '  1. In the browser, open the extensions page and click "Remove" on Sec-Mail.'
     '  2. Delete this folder.'
     'If you used a Gmail app password, you can also delete it in your Google account.'
     return
@@ -85,14 +85,14 @@ if (Test-Path $venvPython) {
     & $venvPython -c 1 2>$null
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) {
-        Write-Host 'Mailcode''s Python environment is broken (its Python was removed). Building it again.'
+        Write-Host 'Sec-Mail''s Python environment is broken (its Python was removed). Building it again.'
         Remove-Item -Recurse -Force (Join-Path $receiver '.venv')
     }
 }
 if (-not (Test-Path $venvPython)) {
     $python = Find-Python
     if (-not $python) {
-        'Mailcode needs Python (3.11 or newer), and it is not on this computer.'
+        'Sec-Mail needs Python (3.11 or newer), and it is not on this computer.'
         $winget = Get-Command winget -ErrorAction SilentlyContinue
         $answer = if ($winget) { Read-Host 'Install Python now? It comes from python.org through Windows'' own installer. [Y/n]' } else { 'n' }
         if ($winget -and $answer -notmatch '^\s*n') {
@@ -103,11 +103,11 @@ if (-not (Test-Path $venvPython)) {
             throw 'Install Python from https://www.python.org/downloads/ (tick "Add python.exe to PATH"), then run this again.'
         }
     }
-    'Setting up Mailcode''s own Python environment...'
+    'Setting up Sec-Mail''s own Python environment...'
     $program = $python[0]
     $first   = @($python | Select-Object -Skip 1)
     & $program @first -m venv (Join-Path $receiver '.venv')
-    if (-not (Test-Path $venvPython)) { throw 'Could not create Mailcode''s Python environment.' }
+    if (-not (Test-Path $venvPython)) { throw 'Could not create Sec-Mail''s Python environment.' }
 }
 # Already installed from this folder, with the same package list: nothing to
 # download, so running this again also works without internet.
@@ -116,7 +116,7 @@ $ErrorActionPreference = 'Continue'
 $alreadyInstalled = $LASTEXITCODE -eq 0
 $ErrorActionPreference = 'Stop'
 if (-not $alreadyInstalled) {
-    'Installing Mailcode''s Python packages (this can take a minute the first time)...'
+    'Installing Sec-Mail''s Python packages (this can take a minute the first time)...'
     & $venvPython -m pip install --quiet --disable-pip-version-check -e $receiver
     if ($LASTEXITCODE -ne 0) { throw 'Installing the Python packages failed. Check your internet connection and run this again.' }
     & $venvPython -m mailcode.installed mark $receiver
@@ -138,18 +138,23 @@ $wrapper = Join-Path $native 'host.cmd'
 $relativeHost = "@echo off`r`n`"%~dp0..\..\.venv\Scripts\python.exe`" -m mailcode.host"
 Set-Content -Path $wrapper -Encoding ASCII -Value $relativeHost
 $manifest = Join-Path $native "$hostName.json"
+# A browser keeps an extension's ID after the folder is renamed, so the ones let
+# in before stay let in.
+$origins = @("chrome-extension://$id/")
+if (Test-Path $manifest) { $origins += @((Get-Content $manifest -Raw | ConvertFrom-Json).allowed_origins) }
+$origins = @($origins | Where-Object { $_ } | Select-Object -Unique)
 @{
     name            = $hostName
-    description     = 'Mailcode: lets the extension find and start its local service'
+    description     = 'Sec-Mail: lets the extension find and start its local service'
     path            = $wrapper
     type            = 'stdio'
-    allowed_origins = @("chrome-extension://$id/")
+    allowed_origins = $origins
 } | ConvertTo-Json | Set-Content -Path $manifest -Encoding UTF8
 foreach ($key in $browsers) {
     $entry = Join-Path $key $hostName
     New-Item -Path $entry -Force | Out-Null
     Set-Item -Path $entry -Value $manifest
-    if ((Get-Item $entry).GetValue('') -ne $manifest) { throw "Could not register Mailcode's helper at $entry." }
+    if ((Get-Item $entry).GetValue('') -ne $manifest) { throw "Could not register Sec-Mail's helper at $entry." }
 }
 
 # Firefox, and the browsers built on it (Zen, LibreWolf, Waterfox, Floorp), run a
@@ -162,7 +167,7 @@ Set-Content -Path $firefoxWrapper -Encoding ASCII -Value $relativeHost
 $firefoxManifest  = Join-Path $native "$hostName.firefox.json"
 $firefoxText = @{
     name               = $hostName
-    description        = 'Mailcode: lets the extension find and start its local service'
+    description        = 'Sec-Mail: lets the extension find and start its local service'
     path               = $firefoxWrapper
     type               = 'stdio'
     allowed_extensions = @('mailcode@fahad-cahn.github.io')
@@ -181,7 +186,7 @@ foreach ($key in $firefoxes) {
 & (Join-Path $root 'scripts\autostart.ps1') | Out-Null
 
 ''
-'Mailcode is installed and running.'
+'Sec-Mail is installed and running.'
 ''
 
 # --- 4. The one step a browser does not let an installer do: loading the extension
@@ -195,12 +200,12 @@ $page   = if ($chrome) { 'chrome://extensions' } else { 'edge://extensions' }
 '  1. Switch on "Developer mode" (top right of the extensions page).'
 '  2. Click "Load unpacked" and choose this folder:'
 "       $extension"
-'  3. On the Mailcode page that opens, click "Add mailbox".'
+'  3. On the Sec-Mail page that opens, click "Add mailbox".'
 ''
 $hasFirefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe", "$env:ProgramFiles\Zen Browser\zen.exe", "$env:LOCALAPPDATA\Zen Browser\zen.exe" |
               Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($hasFirefox) {
-    'Using Firefox or Zen? The README says how to add Mailcode there ("In Firefox or Zen").'
+    'Using Firefox or Zen? The README says how to add Sec-Mail there ("In Firefox or Zen").'
     "  Its folder is: $firefoxExtension"
     ''
 }

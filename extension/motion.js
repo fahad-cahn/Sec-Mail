@@ -1,4 +1,4 @@
-// Movement shared by Mailcode's own pages. The curves themselves are in
+// Movement shared by Sec-Mail's own pages. The curves themselves are in
 // style.css; this file is for what needs the pointer or a measurement.
 // Nothing here is needed for a page to work, and all of it stays still for
 // people who asked their computer for less motion.
@@ -55,61 +55,12 @@ export async function openTheme(button, change) {
   root.classList.remove("theming");
 }
 
-// A short burst of paper in the colours of the light.
-export function confetti(x = innerWidth / 2, y = innerHeight * 0.4) {
-  if (still.matches) return;
-  const canvas = document.createElement("canvas");
-  canvas.className = "confetti";
-  const scale = devicePixelRatio;
-  canvas.width = innerWidth * scale;
-  canvas.height = innerHeight * scale;
-  document.body.append(canvas);
-  const pen = canvas.getContext("2d");
-  pen.scale(scale, scale);
-  const colours = ["#8b6cff", "#3aa0ff", "#2bd6b4", "#ffb86b", "#ff7eb6"];
-  const bits = Array.from({ length: 90 }, (_, i) => {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 4 + Math.random() * 11;
-    return { x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 5, turn: Math.random() * 6, spin: (Math.random() - 0.5) * 0.3, size: 5 + Math.random() * 6, colour: colours[i % 5] };
-  });
-  const began = performance.now();
-  let last = began;
-  requestAnimationFrame(function frame(now) {
-    const step = Math.min(3, Math.max(0, now - last) / 16.7);
-    last = now;
-    const age = (now - began) / 1900;
-    if (age >= 1) return canvas.remove();
-    pen.clearRect(0, 0, innerWidth, innerHeight);
-    pen.globalAlpha = Math.min(1, (1 - age) * 2.5);
-    for (const bit of bits) {
-      bit.vx *= 0.97 ** step;
-      bit.vy = bit.vy * 0.97 ** step + 0.32 * step;
-      bit.x += bit.vx * step;
-      bit.y += bit.vy * step;
-      bit.turn += bit.spin * step;
-      pen.save();
-      pen.translate(bit.x, bit.y);
-      pen.rotate(bit.turn);
-      pen.fillStyle = bit.colour;
-      pen.fillRect(-bit.size / 2, -bit.size / 4, bit.size, (bit.size / 2) * Math.abs(Math.cos(bit.turn * 2)) + 1);
-      pen.restore();
-    }
-    requestAnimationFrame(frame);
-  });
-}
-
 // ---- What follows the pointer ----------------------------------------------------
 
-// The glow on [data-spot], the pull of a main button, and the tilt of [data-tilt].
+// The pull of a main button, and the tilt of [data-tilt].
 let pulled = null;
 document.addEventListener("pointermove", (event) => {
   if (still.matches || event.pointerType === "touch") return;
-  const spot = event.target.closest?.("[data-spot]");
-  if (spot) {
-    const box = spot.getBoundingClientRect();
-    spot.style.setProperty("--x", `${event.clientX - box.left}px`);
-    spot.style.setProperty("--y", `${event.clientY - box.top}px`);
-  }
   const button = event.target.closest?.("button.primary:not(:disabled)");
   if (pulled && pulled !== button) pulled.style.translate = "";
   pulled = button;
@@ -138,4 +89,12 @@ document.addEventListener("pointerdown", (event) => {
   ring.style.top = `${event.clientY - box.top}px`;
   ring.addEventListener("animationend", () => ring.remove());
   button.append(ring);
+});
+
+// The picture of an email and its code plays again on a click.
+const stage = document.getElementById("stage");
+stage?.addEventListener("click", () => {
+  stage.classList.remove("play");
+  void stage.offsetWidth;
+  stage.classList.add("play");
 });

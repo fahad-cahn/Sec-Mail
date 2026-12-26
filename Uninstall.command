@@ -1,5 +1,5 @@
 #!/bin/bash
-# Removes Mailcode from this Mac: stops it, stops it starting at login, and
+# Removes Sec-Mail from this Mac: stops it, stops it starting at login, and
 # takes its helper away from the browsers.
 #
 #     bash Uninstall.command               # asks whether to delete your sign-ins too
@@ -11,7 +11,7 @@ ROOT="$(pwd -P)"
 RECEIVER="$ROOT/receiver"
 VENV_PYTHON="$RECEIVER/.venv/bin/python"
 
-echo "Removing Mailcode from this Mac..."
+echo "Removing Sec-Mail from this Mac..."
 answer="y"
 case "${1:-}" in
     --keep-data) answer="n" ;;
@@ -47,8 +47,8 @@ else
 fi
 
 echo
-echo "Mailcode is removed. Two things are left for you:"
-echo "  1. In the browser, open the extensions page and click \"Remove\" on Mailcode."
+echo "Sec-Mail is removed. Two things are left for you:"
+echo "  1. In the browser, open the extensions page and click \"Remove\" on Sec-Mail."
 echo "  2. Delete this folder."
 echo "If you used a Gmail app password, you can also delete it in your Google account."
 echo

@@ -1,4 +1,4 @@
-// Checks a real Mailcode install on a Mac, end to end, in Microsoft Edge:
+// Checks a real Sec-Mail install on a Mac, end to end, in Microsoft Edge:
 // the extension finds the helper by itself, the helper starts and stops the
 // service, and a code from an email is typed into a page.
 //
@@ -22,7 +22,7 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  -> ${detail}` : ""}`);
 };
 
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title>
 <body style="font-family:system-ui;max-width:420px;margin:60px auto">
 <h2>Check your email</h2><p>We sent you a code.</p>
 <form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form></body>`;

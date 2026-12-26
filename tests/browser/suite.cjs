@@ -12,10 +12,10 @@ const MAIL = process.env.MAILCODE_TEST_MAIL;
 const SHOTS = process.env.MAILCODE_TEST_SHOTS;
 fs.mkdirSync(SHOTS, { recursive: true });
 
-const shell = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title>
+const shell = (body) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title>
 <body style="font-family:system-ui;max-width:420px;margin:60px auto">
 <h2>Check your email</h2><p>We sent you a code.</p>${body}</body>`;
-const raw = (body) => `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">${body}</body>`;
+const raw = (body) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">${body}</body>`;
 const PAGES = {
   "/": shell(`<form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form>`),
   "/boxes": shell(`<form>${'<input maxlength="1" class="box" style="width:38px;height:44px;font-size:20px;text-align:center;margin-right:6px">'.repeat(6)}</form>`),
@@ -29,8 +29,8 @@ const PAGES = {
     customElements.define("code-box", CodeBox);</script>`),
   "/nothing": `<!doctype html><meta charset="utf-8"><title>Notes</title><body style="font-family:system-ui;margin:60px"><h2>My notes</h2><input id="one" style="font-size:18px;padding:8px"></body>`,
   "/row": shell(`<p>Enter this code to continue.</p><div><input class="r" autocomplete="one-time-code" style="width:50px;height:50px">${'<input class="r" style="width:50px;height:50px">'.repeat(5)}</div>`),
-  "/verify": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto"><h2>Confirm your email</h2><p>We sent you an email with a verification link. Click the link to finish.</p></body>`,
-  "/readme": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;margin:40px">
+  "/verify": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto"><h2>Confirm your email</h2><p>We sent you an email with a verification link. Click the link to finish.</p></body>`,
+  "/readme": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;margin:40px">
     <input id="one" aria-label="Go to file" placeholder="Go to file" style="font-size:16px;padding:6px">
     <h1>A project page</h1><p>The site says "we sent a code to your email", and the verification code is typed in for you.</p>
     ${"<p>This is a long page about a project. It explains many things at length and is not a sign-in step at all.</p>".repeat(60)}</body>`,
@@ -40,10 +40,10 @@ const PAGES = {
   "/checkout": shell(`<p>Enter the verification code if your bank asks for one.</p><form><label>Card number <input autocomplete="cc-number"></label><label>Security code <input id="one" name="securityCode"></label></form>`),
   // Codes that never come by email.
   "/authenticator": shell(`<div role="dialog"><h2>Set up authenticator app</h2><p>Enter the 6-digit code you see in the app</p><input id="one" placeholder="Enter Code" style="font-size:18px;padding:8px"></div>`),
-  "/sms": `<!doctype html><title>Mailcode automated test</title><body><h2>Check your phone</h2><p>We sent a verification code by text message to the number ending in 42.</p><input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
+  "/sms": `<!doctype html><title>Sec-Mail automated test</title><body><h2>Check your phone</h2><p>We sent a verification code by text message to the number ending in 42.</p><input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
   // Boxes for codes you type yourself, on pages that send nothing by email.
-  "/meet": `<!doctype html><title>Mailcode automated test</title><body><h1>Video calls and meetings</h1><button>New meeting</button><input id="one" placeholder="Enter a code or link" aria-label="Enter a code or nickname"><button>Join</button></body>`,
-  "/redeem": `<!doctype html><title>Mailcode automated test</title><body><h1>Redeem</h1><label>Code <input id="one" name="code"></label><button>Redeem</button></body>`,
+  "/meet": `<!doctype html><title>Sec-Mail automated test</title><body><h1>Video calls and meetings</h1><button>New meeting</button><input id="one" placeholder="Enter a code or link" aria-label="Enter a code or nickname"><button>Join</button></body>`,
+  "/redeem": `<!doctype html><title>Sec-Mail automated test</title><body><h1>Redeem</h1><label>Code <input id="one" name="code"></label><button>Redeem</button></body>`,
   "/x-zoom": raw(`<h1>Join meeting</h1><label>Meeting ID or personal link name <input id="one"></label><label>Passcode <input name="passcode"></label><button>Join</button>`),
   "/x-coupon": raw(`<h1>Your basket</h1><p>Total 42.00</p><label>Have a code? <input id="one" name="code" placeholder="Enter code"></label><button>Apply</button>`),
   "/x-giftcard": raw(`<h1>Redeem a gift card</h1><p>Enter your code to add it to your balance.</p><label>Claim code <input id="one" name="claimCode"></label><button>Apply to balance</button>`),
@@ -67,10 +67,10 @@ const PAGES = {
   "/y-german": raw(`<h1>Anmeldung bestätigen</h1><p>Wir haben Ihnen einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.</p><label>Code <input id="one" name="code"></label>`),
   "/y-both": raw(`<h1>Verify it's you</h1><p>We sent a code to your email someone@example.test. You can also use your authenticator app.</p><input id="one" autocomplete="one-time-code">`),
   "/lookup": shell(`<p>Enter the verification code we emailed you.</p><div role="search"><input id="one" role="combobox" aria-label="Go to file"></div>`),
-  "/to": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
+  "/to": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">
     <h2>Check your email</h2><p>We sent a verification code to <b>second@example.test</b>. Enter it to continue.</p>
     <input id="one" autocomplete="one-time-code" style="font-size:18px;padding:8px"></body>`,
-  "/outer": `<!doctype html><meta charset="utf-8"><title>Mailcode automated test</title><body style="font-family:system-ui;margin:40px">
+  "/outer": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;margin:40px">
     <h2>A shop that signs you in through another company</h2>
     <iframe src="http://localhost:8765/" style="width:520px;height:300px;border:1px solid #999"></iframe></body>`,
   "/submit": shell(`<form onsubmit="window.sent = (window.sent || 0) + 1; return false">
@@ -192,7 +192,7 @@ const only = (...names) => {
       await sleep(350);
     };
     for (let i = 0; i < 40 && (await options.textContent("#connectionState")) === "Checking…"; i++) await sleep(250);
-    check("settings: overview says running", (await options.innerText("#connectionState")) === "Mailcode is running", (await options.innerText("#statusCard")).split("\n").join(" | "));
+    check("settings: overview says running", (await options.innerText("#connectionState")) === "Sec-Mail is running", (await options.innerText("#statusCard")).split("\n").join(" | "));
     check("settings: overview tiles are filled in", (await options.innerText("#tileMailboxes")) === "1 connected" && (await options.innerText("#tileShortcut")).includes("Alt"), (await options.innerText(".tiles")).split("\n").join(" | "));
     check("settings: no start/stop button without the helper", !(await options.isVisible("#power")));
     await sleep(500);
@@ -201,7 +201,7 @@ const only = (...names) => {
     await tab("mailboxes");
     await options.waitForSelector("#mailboxes .avatar");
     const listed = (await options.innerText("#mailboxes")).split("\n").join(" | ");
-    check("settings: a working mailbox is listed without a status label", listed.includes("demo") && listed.includes("Folder of saved emails") && !listed.includes("Connected") && !(await options.isVisible("#sideState")), listed);
+    check("settings: a working mailbox is listed without a status label", listed.includes("demo") && !listed.includes("Connected") && !(await options.isVisible("#sideState")), listed);
     check("settings: only the chosen section shows", !(await options.isVisible("#statusCard")) && (await options.isVisible("#addMailbox")));
     await options.screenshot({ path: path.join(SHOTS, "options.png") });
 
@@ -231,17 +231,22 @@ const only = (...names) => {
     await sleep(400);
     const choices = (await options.innerText("#chooser")).split("\n").filter(Boolean).join(" | ");
     check("settings: Add mailbox offers Gmail, Outlook and other providers", (await options.isVisible("#chooseGmail")) && (await options.isVisible("#chooseOutlook")) && (await options.isVisible("#chooseOther")), choices);
-    check("settings: without a Google app, Gmail says it uses an app password", (await options.innerText("#gmailHow")).includes("app password") && !(await options.isVisible("#gmailPasswordLink")));
+    check("settings: Gmail uses an app password, and without a Google app offers no Google sign-in", (await options.innerText("#gmailHow")).includes("app password") && !(await options.isVisible("#gmailSignInLink")));
     await options.screenshot({ path: path.join(SHOTS, "options-add.png") });
-    await options.click("#chooseGmail");
+    const [google] = await Promise.all([context.waitForEvent("page", { timeout: 10000 }), options.click("#chooseGmail")]);
+    for (let i = 0; i < 40 && !google.url().includes("google.com"); i++) await sleep(250);
+    check("settings: Gmail opens Google's app password page in a new tab", google.url().includes("google.com"), google.url().slice(0, 60));
+    await google.close();
+    await options.bringToFront();
     await sleep(300);
-    check("settings: the Gmail form explains app passwords and shows Google's steps", (await options.isVisible("#gmailSteps")) && (await options.innerText(".explain")).includes("What is an app password?") && !(await options.isVisible("#hostRow")));
+    check("settings: the Gmail form explains app passwords and shows Google's steps", (await options.isVisible("#gmailSteps")) && (await options.innerText(".about")).includes("What is an app password?") && !(await options.isVisible("#hostRow")));
     await options.screenshot({ path: path.join(SHOTS, "options-password.png") });
     await options.click("#passwordBack");
     check("settings: Back returns to the choices", await options.isVisible("#chooseOther"));
     await options.click("#chooseOther");
     check("settings: another provider asks for its mail server", (await options.isVisible("#hostRow")) && !(await options.isVisible("#gmailSteps")));
     await options.fill("#passwordAddress", "someone@example.test");
+    await options.fill("#passwordName", "Work");
     await options.fill("#passwordHost", `127.0.0.1:${imap.address().port}`);
     await options.fill("#passwordValue", "not it");
     await options.click("#passwordSave");
@@ -251,7 +256,16 @@ const only = (...names) => {
     await options.click("#passwordSave");
     for (let i = 0; i < 40 && !(await options.innerText("#mailboxes")).includes("someone@"); i++) await sleep(300);
     const added = (await options.innerText("#mailboxes")).split("\n").join(" | ");
-    check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("app password") && !(await options.isVisible("#addDialog")), added);
+    check("settings: the right app password adds the mailbox and closes the dialog", added.includes("someone@example.test") && added.includes("Work") && (await options.locator("#mailboxes .key").count()) === 1 && !(await options.isVisible("#addDialog")), added);
+    await options.click('#mailboxes button[aria-label="Change the name of someone@example.test"]');
+    await options.fill('#mailboxes input[aria-label="Name of someone@example.test"]', "Office");
+    await options.keyboard.press("Enter");
+    for (let i = 0; i < 20 && !(await options.innerText("#mailboxes")).includes("Office"); i++) await sleep(300);
+    await options.reload();
+    await tab("mailboxes");
+    await options.waitForSelector("#mailboxes .avatar");
+    const renamed = (await options.innerText("#mailboxes")).split("\n").join(" | ");
+    check("settings: a mailbox can be given another name", renamed.includes("Office") && !renamed.includes("Work") && renamed.includes("someone@example.test"), renamed);
     // A sign-in that was opened but never finished can be cancelled. The service's answers
     // are made up here, so no real sign-in page opens.
     await tab("mailboxes");
@@ -338,6 +352,7 @@ const only = (...names) => {
     check("and off again", (await ping()).always_watch === false);
     await options.click("#checkAll");
     for (let i = 0; i < 40 && (await options.locator("#checkResults li").count()) < 4; i++) await sleep(300);
+    await sleep(700); // it slides open
     const findings = (await options.innerText("#checkResults")).split("\n").filter(Boolean).join(" | ");
     check("settings: Check everything reports each part in plain words", findings.includes("The service is running") && findings.includes("can be read") && findings.includes("The installer has not been run") && findings.includes("shortcut"), findings.slice(0, 220));
     await options.screenshot({ path: path.join(SHOTS, "options-check.png"), fullPage: true });
@@ -353,7 +368,7 @@ const only = (...names) => {
     await options.reload();
     await tab("overview");
     for (let i = 0; i < 30 && !(await options.isVisible("#updateBanner")); i++) await sleep(300);
-    check("settings: a newer version on GitHub is announced", (await options.isVisible("#updateBanner")) && (await options.innerText("#updateTitle")) === "Mailcode 99.0.0 is available", await options.innerText("#updateTitle").catch(() => ""));
+    check("settings: a newer version on GitHub is announced", (await options.isVisible("#updateBanner")) && (await options.innerText("#updateTitle")) === "Sec-Mail 99.0.0 is available", await options.innerText("#updateTitle").catch(() => ""));
     await options.screenshot({ path: path.join(SHOTS, "options-update.png") });
     await tab("advanced");
     await options.click("#updateCheck");
@@ -364,14 +379,17 @@ const only = (...names) => {
     await options.click("#updateCheck");
     await set({ updateUrl: "http://localhost:8765/none.json", latestVersion: "" });
     await tab("advanced");
+    check("settings: Connect by hand is folded away until it is opened", !(await options.isVisible("#token")));
+    await options.click("#connectionForm > summary");
+    await sleep(700); // it slides open
     await options.fill("#token", "wrong");
     await options.click("#save");
     for (let i = 0; i < 20 && !(await options.innerText("#formMessage")); i++) await sleep(300);
     check("settings: a wrong token is explained", (await options.innerText("#formMessage")).includes("token is wrong"), await options.innerText("#formMessage"));
     await options.fill("#token", "demo-token");
     await options.click("#save");
-    for (let i = 0; i < 20 && (await options.textContent("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
-    check("settings: the right token connects again", (await options.textContent("#connectionState")) === "Mailcode is running");
+    for (let i = 0; i < 20 && (await options.textContent("#connectionState")) !== "Sec-Mail is running"; i++) await sleep(300);
+    check("settings: the right token connects again", (await options.textContent("#connectionState")) === "Sec-Mail is running");
 
     // --- Auto-fill off: nothing happens until asked
     only("site.eml");
@@ -603,17 +621,17 @@ const only = (...names) => {
     await sleep(3000);
     page = await open("http://localhost:8765/");
     await sleep(4000);
-    check("nothing is filled in while Mailcode is paused", (await page.inputValue("#one")) === "");
+    check("nothing is filled in while Sec-Mail is paused", (await page.inputValue("#one")) === "");
     await page.close();
     await options.bringToFront();
     await options.reload();
     await tab("overview");
-    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Mailcode is paused"; i++) await sleep(300);
-    check("settings say it is paused and offer Resume", (await options.innerText("#connectionState")) === "Mailcode is paused" && (await options.innerText("#power")) === "Resume", (await options.innerText("#statusCard")).split("\n").join(" | "));
+    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Sec-Mail is paused"; i++) await sleep(300);
+    check("settings say it is paused and offer Resume", (await options.innerText("#connectionState")) === "Sec-Mail is paused" && (await options.innerText("#power")) === "Resume", (await options.innerText("#statusCard")).split("\n").join(" | "));
     await options.screenshot({ path: path.join(SHOTS, "options-paused.png") });
     await options.click("#power");
-    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Mailcode is running"; i++) await sleep(300);
-    check("Resume starts it again", (await options.textContent("#connectionState")) === "Mailcode is running" && (await service("/v1/ping")).paused_until === 0);
+    for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Sec-Mail is running"; i++) await sleep(300);
+    check("Resume starts it again", (await options.textContent("#connectionState")) === "Sec-Mail is running" && (await service("/v1/ping")).paused_until === 0);
 
     // --- A site that does not match the sender
     await fresh();
@@ -700,7 +718,7 @@ const only = (...names) => {
     // --- The popup's Pause, Resume and Report a problem
     await popup.click("#pauseHour");
     await popup.waitForSelector("#resume:not([hidden])", { timeout: 10000 });
-    check("popup: Pause for an hour shows when it ends and offers Resume", (await popup.innerText("#problem")).includes("Mailcode is paused") && /\d\d:\d\d/.test(await popup.innerText("#problemText")), (await popup.innerText("#problem")).split("\n").join(" | "));
+    check("popup: Pause for an hour shows when it ends and offers Resume", (await popup.innerText("#problem")).includes("Sec-Mail is paused") && /\d\d:\d\d/.test(await popup.innerText("#problemText")), (await popup.innerText("#problem")).split("\n").join(" | "));
     await popup.screenshot({ path: path.join(SHOTS, "popup-paused.png") });
     await popup.click("#resume");
     await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 }).catch(() => {});
@@ -717,7 +735,7 @@ const only = (...names) => {
     await popup.click("#report");
     for (let i = 0; i < 30 && !(await popup.evaluate(() => window.copied)); i++) await sleep(300);
     const report = await popup.evaluate(() => window.copied);
-    check("popup: Report a problem copies a summary", report.includes("Mailcode problem report") && report.includes("Mailbox 1: eml_dir, working") && /Emails with a code or link in the last 10 minutes: [1-9]/.test(report), report.split("\n").slice(0, 3).join(" | "));
+    check("popup: Report a problem copies a summary", report.includes("Sec-Mail problem report") && report.includes("Mailbox 1: eml_dir, working") && /Emails with a code or link in the last 10 minutes: [1-9]/.test(report), report.split("\n").slice(0, 3).join(" | "));
     check("the report holds no code, no email address and no email text", !/640915|111222/.test(report) && !report.includes("@") && !/verification code|Confirm your sign-in|Your login code/i.test(report));
     check("popup: the button then leads to GitHub", (await popup.innerText("#report")).includes("Open GitHub"));
 
@@ -747,29 +765,23 @@ const only = (...names) => {
     check("popup explains when the service is not running", (await popup.innerText("#problem")).includes("not running"));
     await popup.screenshot({ path: path.join(SHOTS, "popup-problem.png") });
 
-    // --- The welcome guide and the practice page
-    await set({ address: "http://127.0.0.1:8399", autoFill: true, practiced: false });
+    // --- The welcome page
+    await set({ address: "http://127.0.0.1:8399", autoFill: true });
     const welcome = await open(`chrome-extension://${id}/welcome.html`);
     await welcome.setViewportSize({ width: 900, height: 760 });
-    for (let i = 0; i < 30 && (await welcome.getAttribute("#stepMailbox", "data-state")) !== "done"; i++) await sleep(300);
-    check("welcome: the service and the mailbox are ticked off", (await welcome.getAttribute("#stepService", "data-state")) === "done" && (await welcome.getAttribute("#stepMailbox", "data-state")) === "done" && (await welcome.getAttribute("#stepPractice", "data-state")) === "waiting", (await welcome.innerText(".guide")).split("\n").join(" | "));
+    for (let i = 0; i < 30 && !(await welcome.isVisible("#openSettings")); i++) await sleep(300);
+    check("welcome: with a mailbox connected it says Sec-Mail is ready", (await welcome.innerText("#title")).replace(/\s+/g, " ") === "Sec-Mail is ready" && !(await welcome.isVisible("#guide")), await welcome.innerText(".welcome-words"));
     await welcome.screenshot({ path: path.join(SHOTS, "welcome.png") });
-    const [practice] = await Promise.all([context.waitForEvent("page"), welcome.click("#practiceAction")]);
-    await practice.waitForLoadState();
-    await practice.bringToFront();
-    let typed = "";
-    for (let i = 0; i < 60 && typed.length < 6; i++) {
-      await sleep(300);
-      typed = await practice.evaluate(() => [...document.querySelectorAll(".boxes input")].map((box) => box.value).join(""));
-    }
-    await sleep(800);
-    check("practice page: Mailcode fills in the pretend code and the page says it worked", /^\d{6}$/.test(typed) && (await practice.innerText("#result")).includes("It worked"), (await practice.innerText("#result")).split("\n").join(" | "));
-    await practice.screenshot({ path: path.join(SHOTS, "practice.png") });
-    await practice.close();
-    await welcome.bringToFront();
-    for (let i = 0; i < 30 && !(await welcome.isVisible("#allDone")); i++) await sleep(300);
-    check("welcome: the practice step is ticked and the guide says you are set", (await welcome.getAttribute("#stepPractice", "data-state")) === "done" && (await welcome.isVisible("#allDone")));
-    await welcome.screenshot({ path: path.join(SHOTS, "welcome-done.png") });
+    await welcome.evaluate(() => {
+      const real = window.fetch;
+      window.fetch = async (url, options) => {
+        const answer = await real(url, options);
+        if (!String(url).includes("/status")) return answer;
+        return new Response(JSON.stringify({ ...(await answer.json()), accounts: {} }), { status: 200 });
+      };
+    });
+    for (let i = 0; i < 30 && !(await welcome.isVisible("#guide")); i++) await sleep(300);
+    check("welcome: without one it asks for a mailbox", (await welcome.getAttribute("#stepService", "data-state")) === "done" && (await welcome.getAttribute("#stepMailbox", "data-state")) === "waiting" && (await welcome.isEnabled("#mailboxAction")), (await welcome.innerText(".guide")).split("\n").join(" | "));
     await welcome.close();
 
     // --- History
@@ -777,7 +789,7 @@ const only = (...names) => {
     await tab("history");
     await sleep(500);
     const past = (await options.innerText("#history")).split("\n").join(" | ");
-    check("history lists the sites Mailcode helped with, without the codes", past.includes("localhost") && past.includes("Filled in") && !/640915|111222/.test(past) && !past.includes("practice"), (await options.innerText("#historySummary")) + " || " + past.slice(0, 160));
+    check("history lists the sites Sec-Mail helped with, without the codes", past.includes("localhost") && past.includes("Filled in") && !/640915|111222/.test(past) && !past.includes("practice"), (await options.innerText("#historySummary")) + " || " + past.slice(0, 160));
     await options.screenshot({ path: path.join(SHOTS, "options-history.png") });
     await options.click("#clearHistory");
     await sleep(400);

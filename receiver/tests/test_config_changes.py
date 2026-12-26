@@ -42,7 +42,7 @@ class OutsideChanges(unittest.TestCase):
     def test_a_deleted_settings_file_is_not_made_again(self):
         settings = self.config.load()
         finder = self.finder_module.Finder(settings)
-        self.config.CONFIG_FILE.unlink()  # the uninstaller deletes Mailcode's data
+        self.config.CONFIG_FILE.unlink()  # the uninstaller deletes Sec-Mail's data
         self.assertFalse(finder.take_up_changes())
         self.assertFalse(self.config.CONFIG_FILE.exists())
 

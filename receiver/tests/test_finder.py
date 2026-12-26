@@ -1,4 +1,4 @@
-"""The practice code, and reading only a site's own mailbox while waiting for it."""
+"""Finding codes, and reading only a site's own mailbox while waiting for it."""
 
 import os
 import tempfile
@@ -43,15 +43,6 @@ class FinderTests(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
-    def test_practice_code_is_found_for_its_own_page_only(self):
-        code = self.finder.practice("127.0.0.1")
-        self.assertRegex(code, r"^\d{6}$")
-        found, _ = self.finder.find("127.0.0.1", wait=0, exclude=set())
-        self.assertEqual((found.code, found.site_match), (code, 2))
-        elsewhere, _ = self.finder.find("example.com", wait=0, exclude=set())
-        self.assertEqual(elsewhere.site_match, 0)
-        self.assertEqual(self.finder.recent("example.com"), [], "practice codes stay out of the list of earlier codes")
-
     def test_a_sites_mailbox_is_remembered_and_read_more_often(self):
         work = CountingSource("work", [code_mail("work", "noreply@example.com", "482913")])
         home = CountingSource("home")
@@ -83,13 +74,13 @@ class FinderTests(unittest.TestCase):
         self.assertLess(time.time() - started, 1.0, "the code is handed over without waiting for the slow mailbox")
 
     def test_nothing_is_handed_out_while_paused(self):
-        code = self.finder.practice("127.0.0.1")
+        self.finder.sources = [CountingSource("home", [code_mail("home", "noreply@example.com", "482913")])]
         until = self.finder.pause(60)
         self.assertGreater(until, time.time() + 3500)
-        self.assertEqual(self.finder.find("127.0.0.1", wait=0, exclude=set()), (None, {}))
+        self.assertEqual(self.finder.find("example.com", wait=0, exclude=set()), (None, {}))
         self.assertEqual(self.finder.pause(0), 0)
-        found, _ = self.finder.find("127.0.0.1", wait=0, exclude=set())
-        self.assertEqual(found.code, code)
+        found, _ = self.finder.find("example.com", wait=0, exclude=set())
+        self.assertEqual(found.code, "482913")
 
     def test_two_addresses_on_one_site_each_get_their_own_code(self):
         from mailcode.match import normalize_address

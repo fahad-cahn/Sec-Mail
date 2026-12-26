@@ -37,23 +37,18 @@ import {
   warm,
 } from "./lib.js";
 
-// What the page is given, plus a note of it: the practice run is ticked off,
-// and everything else goes into the history (never the code itself).
+// What the page is given, plus a note of it in the history (never the code itself).
 async function resolve(tab, options) {
   // A code box in a frame belongs to the frame's site, not to the page around it.
   const where = options.frameUrl ?? tab.url ?? "";
   const delivery = await decide(tab, options);
   if (["code", "show", "link"].includes(delivery.kind)) {
-    if (delivery.account === "practice") {
-      if (delivery.kind === "code") await chrome.storage.local.set({ practiced: true });
-    } else {
-      await record({
-        site: siteOf(where),
-        sender: delivery.sender,
-        kind: delivery.kind === "link" ? "link" : "code",
-        how: delivery.kind === "code" ? "filled" : delivery.kind === "show" ? "shown" : "offered",
-      });
-    }
+    await record({
+      site: siteOf(where),
+      sender: delivery.sender,
+      kind: delivery.kind === "link" ? "link" : "code",
+      how: delivery.kind === "code" ? "filled" : delivery.kind === "show" ? "shown" : "offered",
+    });
   }
   return delivery;
 }
@@ -72,7 +67,7 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl })
 
   if (result.paused_until) {
     if (auto) return { kind: "silent", stop: true };
-    return { kind: "none", text: `Mailcode is paused until ${clock(result.paused_until)}. Click the Mailcode icon to resume.` };
+    return { kind: "none", text: `Sec-Mail is paused until ${clock(result.paused_until)}. Click the Sec-Mail icon to resume.` };
   }
 
   const from = result.sender_email ? `From ${senderText(result)}, ${ageText(result.age_seconds)}` : "";

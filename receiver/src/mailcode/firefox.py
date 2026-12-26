@@ -12,7 +12,7 @@ Firefox also names an extension differently: not by its folder but by a fixed
 ID, and each Firefox gives the extension's pages an address of its own
 (moz-extension://…) that cannot be known beforehand. The helper writes that
 address down the first time the extension asks it something, and the service
-then listens to it. Only Mailcode's extension can reach the helper, so only
+then listens to it. Only Sec-Mail's extension can reach the helper, so only
 its address ends up on that list.
 """
 
@@ -44,7 +44,7 @@ def manifest_for_firefox(manifest: dict) -> dict:
         "gecko": {
             "id": EXTENSION_ID,
             "strict_min_version": "128.0",
-            # Mailcode sends nothing to its maker or anyone else.
+            # Sec-Mail sends nothing to its maker or anyone else.
             "data_collection_permissions": {"required": ["none"]},
         }
     }
@@ -74,11 +74,11 @@ def pack(file: Path, folder: Path = TARGET) -> Path:
 
 
 def host_manifest(wrapper: Path) -> str:
-    """What tells Firefox where Mailcode's helper is and who may use it."""
+    """What tells Firefox where Sec-Mail's helper is and who may use it."""
     return json.dumps(
         {
             "name": HOST_NAME,
-            "description": "Mailcode: lets the extension find and start its local service",
+            "description": "Sec-Mail: lets the extension find and start its local service",
             "path": str(wrapper),
             "type": "stdio",
             "allowed_extensions": [EXTENSION_ID],
@@ -87,7 +87,7 @@ def host_manifest(wrapper: Path) -> str:
     )
 
 
-# ---- The addresses of Mailcode's extension in the Firefoxes on this computer -------
+# ---- The addresses of Sec-Mail's extension in the Firefoxes on this computer -------
 
 def known_origins() -> list[str]:
     try:

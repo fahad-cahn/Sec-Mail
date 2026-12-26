@@ -97,6 +97,15 @@ class ImapMailbox(unittest.TestCase):
         self.assertIn("EXAMINE", self.server.selected.upper())
         self.assertIn("Alle Nachrichten", self.server.selected)
 
+        # A name given to it is kept when it is signed in again, and can be taken away.
+        accounts.set_label(settings, "me", "  My   work ")
+        accounts.add_with_password(settings, "me@example.com", "right-password", self.host)
+        self.assertEqual(accounts.label_of(config.load(), "me"), "My work")
+        accounts.set_label(settings, "me", "")
+        self.assertEqual(accounts.label_of(config.load(), "me"), "")
+        with self.assertRaises(accounts.AccountError):
+            accounts.set_label(settings, "nobody", "x")
+
         accounts.remove("me", settings)
         self.assertEqual(settings["accounts"], [])
         self.assertFalse(config.token_file("imap", "me").exists())

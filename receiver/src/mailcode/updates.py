@@ -1,4 +1,4 @@
-"""Notice that a newer Mailcode is in the folder, so a running one can restart itself.
+"""Notice that a newer Sec-Mail is in the folder, so a running one can restart itself.
 
 The extension restarts when the version in its folder changes; this does the
 same for the service and the icon near the clock. The new code is tried first
@@ -55,7 +55,7 @@ def loads(module: str) -> bool:
 
 
 def start(module: str, *arguments: str) -> None:
-    """Start a Mailcode program on its own, so it outlives this one."""
+    """Start a Sec-Mail program on its own, so it outlives this one."""
     apart = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
     subprocess.Popen(
         [sys.executable, "-m", module, *arguments], cwd=RECEIVER,

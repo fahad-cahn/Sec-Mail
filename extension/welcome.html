@@ -3,55 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Welcome to Mailcode</title>
+    <title>Welcome to Sec-Mail</title>
     <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body class="welcome-body">
     <main class="welcome">
       <div class="welcome-words">
-        <svg class="logo-mark" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="5.2" y1="0" x2="18.8" y2="0"><stop stop-color="#8b6cff" /><stop offset="0.5" stop-color="#3aa0ff" /><stop offset="1" stop-color="#2bd6b4" /></linearGradient></defs><rect width="24" height="24" rx="6.5" /><path class="flap" d="M6.4 7.4 12 13.4 17.6 7.4" /><path d="M6.4 17.3V7.4M17.6 17.3V7.4" /></svg>
-        <h1>Welcome to Mailcode</h1>
-        <p class="muted lead">
-          Mailcode types in the codes that websites email you. Three short steps and you are set.
-        </p>
+        <svg class="logo-mark" width="56" height="56" viewBox="0 0 36 36" aria-hidden="true"><path fill="#7537d6" d="M13 1h22v5a11 11 0 0 1-11 11H13A8 8 0 0 1 13 1Z"/><path fill="#5c27b3" d="M23 35H1v-5a11 11 0 0 1 11-11h11a8 8 0 0 1 0 16Z"/></svg>
+        <h1 id="title">Set up Sec-Mail</h1>
+        <p class="muted lead" id="lead">It types in the codes that websites email you.</p>
+
+        <ol class="guide" id="guide">
+          <li id="stepService" data-state="waiting">
+            <span class="step-mark" aria-hidden="true">1</span>
+            <div class="setting">
+              <strong id="serviceTitle">Start Sec-Mail</strong>
+              <span class="muted" id="serviceText">Checking…</span>
+            </div>
+            <button id="serviceAction" hidden>Check again</button>
+          </li>
+          <li id="stepMailbox" data-state="waiting">
+            <span class="step-mark" aria-hidden="true">2</span>
+            <div class="setting">
+              <strong>Add your mailbox</strong>
+              <span class="muted">Gmail, Outlook or another one</span>
+            </div>
+            <button id="mailboxAction" class="primary" disabled>Add mailbox</button>
+          </li>
+        </ol>
+
+        <button id="openSettings" class="primary" hidden>Open settings</button>
       </div>
 
-      <ol class="guide">
-        <li id="stepService" data-state="waiting">
-          <span class="step-mark" aria-hidden="true">1</span>
-          <div class="setting">
-            <strong>Mailcode is running on this computer</strong>
-            <span class="muted" id="serviceText">Checking…</span>
+      <!-- What Sec-Mail does, as a small picture. A click plays it again. -->
+      <div class="stage play" id="stage" aria-hidden="true">
+        <div class="scene" data-tilt>
+          <div class="letter"></div>
+          <div class="letter"></div>
+          <div class="letter">
+            <small>Maple Books</small>
+            <strong>Your sign-in code</strong>
+            <span>Enter 482913 to finish signing in. It works for 10 minutes.</span>
           </div>
-          <button id="serviceAction" hidden>Check again</button>
-        </li>
-        <li id="stepMailbox" data-state="waiting">
-          <span class="step-mark" aria-hidden="true">2</span>
-          <div class="setting">
-            <strong>Add the mailbox your codes arrive in</strong>
-            <span class="muted" id="mailboxText">Gmail, Outlook or another provider. Mailcode can only read it.</span>
+          <div class="slots">
+            <span style="--i: 0"><b style="--i: 0">4</b></span>
+            <span style="--i: 1"><b style="--i: 1">8</b></span>
+            <span style="--i: 2"><b style="--i: 2">2</b></span>
+            <span style="--i: 3"><b style="--i: 3">9</b></span>
+            <span style="--i: 4"><b style="--i: 4">1</b></span>
+            <span style="--i: 5"><b style="--i: 5">3</b></span>
           </div>
-          <button id="mailboxAction" class="primary">Add mailbox</button>
-        </li>
-        <li id="stepPractice" data-state="waiting">
-          <span class="step-mark" aria-hidden="true">3</span>
-          <div class="setting">
-            <strong>See it work</strong>
-            <span class="muted" id="practiceText">A practice sign-in page with a pretend code. Nothing real is used.</span>
-          </div>
-          <button id="practiceAction">Open practice page</button>
-        </li>
-      </ol>
-
-      <section id="allDone" class="done-card" hidden>
-        <strong>You are all set.</strong>
-        <span class="muted">
-          Sign in to websites as usual. When one emails you a code, Mailcode types it in. You can
-          close this tab.
-        </span>
-        <button id="openSettings">Open settings</button>
-      </section>
+        </div>
+      </div>
     </main>
     <script type="module" src="welcome.js"></script>
   </body>

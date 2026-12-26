@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Mailcode settings</title>
+    <title>Sec-Mail settings</title>
     <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -11,8 +11,8 @@
     <!-- Where you are -->
     <header class="top">
       <a class="brand" href="#overview">
-        <svg class="logo-mark" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="5.2" y1="0" x2="18.8" y2="0"><stop stop-color="#8b6cff" /><stop offset="0.5" stop-color="#3aa0ff" /><stop offset="1" stop-color="#2bd6b4" /></linearGradient></defs><rect width="24" height="24" rx="6.5" /><path class="flap" d="M6.4 7.4 12 13.4 17.6 7.4" /><path d="M6.4 17.3V7.4M17.6 17.3V7.4" /></svg>
-        Mailcode
+        <svg class="logo-mark" width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><path fill="#7537d6" d="M13 1h22v5a11 11 0 0 1-11 11H13A8 8 0 0 1 13 1Z"/><path fill="#5c27b3" d="M23 35H1v-5a11 11 0 0 1 11-11h11a8 8 0 0 1 0 16Z"/></svg>
+        Sec-Mail
       </a>
       <nav class="nav" aria-label="Settings">
         <a href="#overview" data-tab="overview">Overview</a>
@@ -29,7 +29,7 @@
     <main class="content">
       <!-- Overview -->
       <section class="tab" id="tab-overview">
-        <a id="updateBanner" class="banner" data-spot target="_blank" rel="noreferrer" hidden>
+        <a id="updateBanner" class="banner" target="_blank" rel="noreferrer" hidden>
           <strong id="updateTitle"></strong>
           <span class="muted" data-mac="Download it from GitHub and run Install.command again. Your mailboxes and settings are kept.">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
         </a>
@@ -37,23 +37,21 @@
         <div class="opening">
           <div id="statusCard" class="status" aria-live="polite">
             <h1 id="connectionState">Checking…</h1>
-            <p class="status-line muted">
-              <span class="beacon" aria-hidden="true"></span>
+            <p class="status-line muted" id="statusLine" hidden>
               <span id="connectionSummary"></span>
             </p>
             <button id="power" hidden></button>
           </div>
 
-          <!-- What Mailcode does, as a small picture. A click plays it again. -->
+          <!-- What Sec-Mail does, as a small picture. A click plays it again. -->
           <div class="stage play" id="stage" aria-hidden="true">
             <div class="scene" data-tilt>
               <div class="letter"></div>
               <div class="letter"></div>
               <div class="letter">
-                <svg class="logo-mark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" /><path class="flap" d="M6.4 7.4 12 13.4 17.6 7.4" /><path d="M6.4 17.3V7.4M17.6 17.3V7.4" /></svg>
-                <i style="width: 62%"></i>
-                <i style="width: 88%"></i>
-                <i style="width: 44%"></i>
+                <small>Maple Books</small>
+                <strong>Your sign-in code</strong>
+                <span>Enter 482913 to finish signing in. It works for 10 minutes.</span>
               </div>
               <div class="slots">
                 <span style="--i: 0"><b style="--i: 0">4</b></span>
@@ -68,42 +66,39 @@
         </div>
 
         <div class="tiles">
-          <a class="tile" data-spot href="#mailboxes">
+          <a class="tile" href="#mailboxes">
             <span class="muted">Mailboxes</span>
             <strong id="tileMailboxes">–</strong>
           </a>
-          <a class="tile" data-spot href="#pages">
+          <a class="tile" href="#pages">
             <span class="muted">Automatic filling</span>
             <strong id="tileAuto">–</strong>
           </a>
-          <a class="tile" data-spot href="#pages">
+          <a class="tile" href="#pages">
             <span class="muted">Shortcut</span>
             <strong id="tileShortcut">–</strong>
           </a>
         </div>
 
         <div class="group">
-          <h2 class="group-title">How your codes stay safe</h2>
+          <h2 class="group-title">What happens to your mail</h2>
           <ul class="rows">
             <li>
-              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
-                <strong>Everything stays on this computer</strong>
-                <span class="muted">Your mail is read by the local service only. Nothing is sent to any other server.</span>
+                <strong>It stays on this computer</strong>
+                <span class="muted">Sec-Mail reads it here, straight from your mail provider. There is no Sec-Mail server.</span>
               </div>
             </li>
             <li>
-              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
-                <strong>A code is only typed into the site that sent it</strong>
-                <span class="muted">From any other sender it is shown with a warning, and the page itself cannot read it.</span>
+                <strong>A code only goes to the site that sent it</strong>
+                <span class="muted">If the sender is someone else, the code is shown in a card and you decide.</span>
               </div>
             </li>
             <li>
-              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
-                <strong>Links are never opened by themselves</strong>
-                <span class="muted">A verify or sign-in link opens only when you click it, and you see where it goes first.</span>
+                <strong>Links wait for your click</strong>
+                <span class="muted">You see the address before anything opens.</span>
               </div>
             </li>
           </ul>
@@ -115,7 +110,7 @@
         <header class="tab-head with-action">
           <div>
             <h1>Mailboxes</h1>
-            <p class="muted">The inboxes your sign-in codes arrive in. Mailcode only reads; it can never send or change mail.</p>
+            <p class="muted">The inboxes your sign-in codes arrive in. <span class="whole">Sec-Mail</span> only reads; it can never send or change mail.</p>
           </div>
           <button id="addMailbox" class="primary">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -141,7 +136,7 @@
       <section class="tab" id="tab-pages" hidden>
         <header class="tab-head">
           <h1>Sign-in pages</h1>
-          <p class="muted">What Mailcode does when a page asks for a code.</p>
+          <p class="muted">What Sec-Mail does when a page asks for a code.</p>
         </header>
         <ul class="rows">
           <li>
@@ -166,7 +161,7 @@
           </li>
           <li>
             <label class="setting" for="pageButton">
-              <strong>Show the Mailcode button next to code fields</strong>
+              <strong>Show the Sec-Mail button next to code fields</strong>
               <span class="muted">Click it to get the code when nothing was filled in by itself.</span>
             </label>
             <input type="checkbox" id="pageButton" class="toggle" />
@@ -198,13 +193,13 @@
         <ul id="trusted" class="rows"></ul>
       </section>
 
-      <!-- What Mailcode did -->
+      <!-- What Sec-Mail did -->
       <section class="tab" id="tab-history" hidden>
         <header class="tab-head with-action">
           <div>
             <h1>History</h1>
             <p class="muted">
-              Which sites Mailcode helped you sign in to. It is kept in this browser only, and the
+              Which sites Sec-Mail helped you sign in to. It is kept in this browser only, and the
               codes themselves are never saved.
             </p>
           </div>
@@ -218,20 +213,19 @@
       <section class="tab" id="tab-advanced" hidden>
         <header class="tab-head">
           <h1>Advanced</h1>
-          <p class="muted">How Mailcode runs on this computer.</p>
         </header>
         <ul class="rows">
           <li id="autostartRow" hidden>
             <label class="setting" for="autostart">
               <strong data-mac="Start when you log in">Start with Windows</strong>
-              <span class="muted">Mailcode runs hidden in the background, so codes are ready whenever you sign in somewhere.</span>
+              <span class="muted">Runs in the background, without a window.</span>
             </label>
             <input type="checkbox" id="autostart" class="toggle" />
           </li>
           <li id="helperMissing" hidden>
             <div class="setting">
               <strong>Finish the setup</strong>
-              <span class="muted" data-mac="Run Install.command in the Mailcode folder once (the README says how). After that Mailcode starts, stops and connects by itself.">Double-click <code>Install.cmd</code> in the Mailcode folder once. After that Mailcode starts, stops and connects by itself.</span>
+              <span class="muted" data-mac="Run Install.command in the Sec-Mail folder once (the README says how). After that Sec-Mail starts, stops and connects by itself.">Double-click <code>Install.cmd</code> in the Sec-Mail folder once. After that Sec-Mail starts, stops and connects by itself.</span>
             </div>
           </li>
         </ul>
@@ -242,11 +236,10 @@
             <li>
               <label class="setting" for="alwaysWatch">
                 <strong>Show codes for other programs</strong>
-                <span class="muted" data-mac="When a desktop program or game emails you a code, a notice shows it; copy it from the Mailcode icon in the menu bar. Mailcode then looks at your mailboxes every 10 seconds all the time, not only while a page is waiting.">
-                  When a desktop program or game emails you a code, the Mailcode icon near the clock
-                  shows it in a Windows notice; click the notice to copy it. Mailcode then looks at
-                  your mailboxes every 10 seconds all the time, not only while a page is waiting.
-                  Without this, Ctrl+Alt+O still types the newest code into the program you are in.
+                <span class="muted" data-mac="When a desktop program or game emails you a code, a notice shows it. Copy it from the Sec-Mail icon in the menu bar. Sec-Mail then checks your mailboxes every 10 seconds, all the time.">
+                  When a desktop program or game emails you a code, a Windows notice shows it. Click the
+                  notice to copy it. Sec-Mail then checks your mailboxes every 10 seconds, all the time.
+                  With this off, Ctrl+Alt+O still types the newest code into the program you are in.
                 </span>
               </label>
               <input type="checkbox" id="alwaysWatch" class="toggle" />
@@ -260,12 +253,15 @@
             <li>
               <div class="setting">
                 <strong>Check everything</strong>
-                <span class="muted">Looks at each part of Mailcode and says in plain words what, if anything, needs fixing.</span>
+                <span class="muted">Tests the service, each mailbox, automatic filling and the shortcut.</span>
               </div>
               <button id="checkAll" class="quiet">Check now</button>
             </li>
           </ul>
-          <ul id="checkResults" class="rows" hidden></ul>
+          <details id="checkFold" class="fold" hidden>
+            <summary id="checkSummary"></summary>
+            <ul id="checkResults" class="rows"></ul>
+          </details>
         </div>
 
         <div class="group">
@@ -274,7 +270,7 @@
             <li>
               <div class="setting">
                 <strong>Theme</strong>
-                <span class="muted">How the Mailcode popup and these settings look.</span>
+                <span class="muted">How the Sec-Mail popup and these settings look.</span>
               </div>
               <div class="segments" id="theme" role="radiogroup" aria-label="Theme">
                 <button type="button" role="radio" data-theme-choice="system">System</button>
@@ -285,16 +281,16 @@
             <li>
               <label class="setting" for="updateCheck">
                 <strong>Tell me about new versions</strong>
-                <span class="muted">Looks at Mailcode's GitHub page once a day. Only the version number is fetched.</span>
+                <span class="muted">Looks at Sec-Mail's GitHub page once a day. Only the version number is fetched.</span>
               </label>
               <input type="checkbox" id="updateCheck" class="toggle" />
             </li>
           </ul>
         </div>
 
-        <div class="group">
-          <h2 class="group-title">Connect by hand</h2>
-          <div class="sheet" id="connectionForm">
+        <details class="group fold" id="connectionForm">
+          <summary><h2 class="group-title">Connect by hand</h2></summary>
+          <div class="sheet">
             <p class="muted">
               Only needed without the installer. Run <code>python -m mailcode.pair</code> in the
               <code>receiver</code> folder and paste what it prints.
@@ -315,8 +311,7 @@
               <span id="formMessage" role="alert"></span>
             </div>
           </div>
-        </div>
-        <p class="muted note">Mailcode keeps itself up to date from its folder.</p>
+        </details>
       </section>
     </main>
 
@@ -334,23 +329,23 @@
 
       <div id="chooser" class="choices">
         <p class="muted">Where do your sign-in codes arrive?</p>
-        <button type="button" class="choice" data-spot id="chooseGmail">
-          <span class="mark" aria-hidden="true">G</span>
+        <button type="button" class="choice" id="chooseGmail">
+          <span class="mark" aria-hidden="true"><img src="icons/gmail.svg" alt="" /></span>
           <span class="setting">
             <strong>Gmail</strong>
-            <span class="muted" id="gmailHow"></span>
+            <span class="muted" id="gmailHow">Opens Google's app password page. Takes about a minute.</span>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </button>
-        <button type="button" class="choice" data-spot id="chooseOutlook">
-          <span class="mark" aria-hidden="true">O</span>
+        <button type="button" class="choice" id="chooseOutlook">
+          <span class="mark" aria-hidden="true"><img src="icons/outlook.svg" alt="" /></span>
           <span class="setting">
             <strong>Outlook, Hotmail or Live</strong>
             <span class="muted">Sign in on Microsoft's page. Read-only access.</span>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </button>
-        <button type="button" class="choice" data-spot id="chooseOther">
+        <button type="button" class="choice" id="chooseOther">
           <span class="mark" aria-hidden="true">@</span>
           <span class="setting">
             <strong>Another email provider</strong>
@@ -358,27 +353,21 @@
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </button>
-        <button type="button" id="gmailPasswordLink" class="link-button" hidden>Connect Gmail with an app password instead</button>
+        <button type="button" id="gmailSignInLink" class="link-button" hidden>Sign in to Gmail on Google's page instead</button>
       </div>
 
       <form id="passwordForm" class="dialog-form" hidden>
-        <div class="explain">
-          <strong>What is an app password?</strong>
-          <span class="muted">
-            A separate password you create in your mail account just for Mailcode. Your real
-            password is never given to Mailcode, and deleting the app password cuts its access at
-            once.
-          </span>
-        </div>
         <ol class="steps" id="gmailSteps">
-          <li>Open <a id="appPasswordLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google's app passwords page</a>. It needs 2-Step Verification to be on.</li>
-          <li>Type <strong>Mailcode</strong> as the name and click <strong>Create</strong>.</li>
-          <li>Copy the 16 letters Google shows and paste them below.</li>
+          <li>On <a id="appPasswordLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google's page</a>, type <strong>Sec-Mail</strong> and click <strong>Create</strong>.</li>
+          <li>Paste the 16 letters it shows below.</li>
         </ol>
         <p class="muted" id="otherSteps" hidden>
-          Create an app password in your mail provider's security settings, then enter it here with
-          the provider's IMAP server (for example <code>imap.mail.me.com</code> for iCloud).
+          Create an app password in your mail provider's security settings.
         </p>
+        <label>
+          Name (optional)
+          <input type="text" id="passwordName" autocomplete="off" maxlength="40" placeholder="Work" />
+        </label>
         <label>
           Email address
           <input type="text" id="passwordAddress" autocomplete="off" spellcheck="false" placeholder="you@gmail.com" />
@@ -391,10 +380,15 @@
           Mail server (IMAP)
           <input type="text" id="passwordHost" autocomplete="off" spellcheck="false" placeholder="imap.example.com" />
         </label>
-        <p class="muted">
-          An app password can do more than read mail. Mailcode only reads, and keeps it encrypted on
-          this computer.
-        </p>
+        <details class="fold about">
+          <summary>What is an app password?</summary>
+          <p class="muted">
+            A separate password just for Sec-Mail, so it never sees your real one. Google only
+            offers it with 2-Step Verification on. It can do more than read mail, but Sec-Mail only
+            reads. It is kept encrypted on this computer, and deleting it at your mail provider cuts
+            the access at once.
+          </p>
+        </details>
         <div class="form-foot">
           <button id="passwordSave" class="primary">Add mailbox</button>
           <span id="passwordMessage" role="alert"></span>

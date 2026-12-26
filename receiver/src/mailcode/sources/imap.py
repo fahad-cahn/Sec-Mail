@@ -1,12 +1,12 @@
 """Any mailbox that speaks IMAP, signed in with an address and a password.
 
 This is the route for Gmail without a registered Google app: the user makes
-an "app password" in their Google account and gives it to Mailcode. It also
+an "app password" in their Google account and gives it to Sec-Mail. It also
 works for other providers (iCloud, Yahoo, Fastmail, a company server).
 
 The mailbox is opened read-only, so nothing is marked as read or changed.
 Unlike the Gmail and Outlook sign-ins, the password itself would allow more
-than reading; Mailcode only ever reads.
+than reading; Sec-Mail only ever reads.
 """
 
 import imaplib
