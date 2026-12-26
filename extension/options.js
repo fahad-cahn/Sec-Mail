@@ -29,6 +29,7 @@ import {
   passing,
   updateIfChanged,
 } from "./lib.js";
+import { collapse, openTheme, slideTo, words } from "./motion.js";
 
 updateIfChanged();
 
@@ -65,8 +66,31 @@ function showTab(name) {
     if (current) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  markPlaces();
+  // Each section's heading comes into focus word by word.
+  const heading = $(`tab-${tab}`).querySelector(".tab-head h1");
+  if (heading) words(heading);
 }
-window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  showTab(location.hash.slice(1));
+  scrollTo(0, 0);
+});
+
+// The line under the open section's name, and the plate behind the chosen theme.
+function markPlaces() {
+  const nav = document.querySelector(".nav");
+  slideTo(nav, nav.querySelector(".current"));
+  slideTo($("theme"), $("theme").querySelector('[aria-checked="true"]'));
+}
+window.addEventListener("resize", markPlaces);
+document.fonts.ready.then(markPlaces);
+
+window.addEventListener("scroll", () => document.querySelector(".top").classList.toggle("scrolled", scrollY > 8), { passive: true });
+$("stage").addEventListener("click", () => {
+  $("stage").classList.remove("play");
+  void $("stage").offsetWidth;
+  $("stage").classList.add("play");
+});
 
 // A row that stands in for an empty list.
 function emptyRow(title, text) {
@@ -99,13 +123,7 @@ function confirmButton(label, action) {
   return button;
 }
 
-function avatarFor(text) {
-  const badge = element("span", "avatar", text[0].toUpperCase());
-  let hash = 0;
-  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  badge.style.background = `hsl(${hash} 48% 40%)`;
-  return badge;
-}
+const avatarFor = (text) => element("span", "avatar", text[0].toUpperCase());
 
 // ---- Status and mailboxes ------------------------------------------------------
 
@@ -122,7 +140,8 @@ let canAdd = { gmail: false, outlook: false };
 
 function showState(kind, title, summary) {
   $("statusCard").className = `status ${kind}`;
-  $("connectionState").textContent = title;
+  // Only when it changed: this runs every few seconds.
+  if ($("connectionState").textContent !== title) words($("connectionState"), title);
   $("connectionSummary").textContent = summary;
   // The corner of the sidebar stays quiet while all is well, and only speaks up when it is not.
   $("sideState").hidden = kind !== "stopped";
@@ -134,10 +153,16 @@ function showState(kind, title, summary) {
   $("power").className = running && !pausedUntil ? "" : "primary";
 }
 
+let shownMailboxes = "";
 function showMailboxes(status) {
+  // This runs every few seconds; the list is only drawn again when something changed.
+  const now = JSON.stringify([status.accounts, status.addresses, status.kinds, status.hosts]);
+  if (now === shownMailboxes) return;
+  shownMailboxes = now;
   const names = Object.entries(status.accounts);
   $("mailboxCount").hidden = !names.length;
   $("mailboxCount").textContent = names.length;
+  markPlaces();
   $("tileMailboxes").textContent = names.length ? `${names.length} connected` : "None yet";
   if (!names.length) {
     $("mailboxes").replaceChildren(
@@ -175,9 +200,11 @@ function showMailboxes(status) {
         try {
           await removeMailbox(name);
           toast(`Removed ${address}`);
+          await collapse(row);
         } catch (error) {
           toast(error.message);
         }
+        shownMailboxes = "";
         check();
       });
       remove.setAttribute("aria-label", `Remove ${address}`);
@@ -231,6 +258,7 @@ async function check(withHelper = true) {
     return status;
   } catch (error) {
     running = false;
+    shownMailboxes = "";
     const stopped = (await getSettings()).paused;
     showState(
       "stopped",
@@ -420,6 +448,7 @@ async function showTrusted() {
       const remove = element("button", "quiet", "Remove");
       remove.setAttribute("aria-label", `Stop trusting ${sender} on ${site}`);
       remove.addEventListener("click", async () => {
+        await collapse(row);
         await untrustSender(site, sender);
         toast("Removed");
       });
@@ -474,7 +503,11 @@ $("alwaysWatch").addEventListener("change", async () => {
 // One line of the check: a tick or a warning, what was looked at, and what to do about it.
 function checkLine(good, title, text) {
   const row = element("li");
-  row.append(element("span", good ? "tick" : "tick bad"));
+  const mark = element("span", good ? "tick" : "tick bad");
+  mark.innerHTML = good
+    ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.1" /></svg>';
+  row.append(mark);
   const words = element("div", "setting");
   words.append(element("strong", "", title), element("span", "muted", text));
   row.append(words);
@@ -573,6 +606,7 @@ async function showSiteRules() {
       words.append(element("strong", "", site), element("span", "muted", rule === "never" ? "Mailcode is off here" : "Always asks before filling"));
       const remove = element("button", "quiet", "Back to automatic");
       remove.addEventListener("click", async () => {
+        await collapse(row);
         await setSiteRule(site, "auto");
         toast("Saved");
       });
@@ -635,12 +669,18 @@ async function showTheme() {
   for (const button of document.querySelectorAll("#theme button")) {
     button.setAttribute("aria-checked", String(button.dataset.themeChoice === theme));
   }
+  markPlaces();
 }
 for (const button of document.querySelectorAll("#theme button")) {
-  button.addEventListener("click", async () => {
-    await chrome.storage.local.set({ theme: button.dataset.themeChoice });
-    showTheme();
-  });
+  button.addEventListener("click", () =>
+    openTheme(button, async () => {
+      const theme = button.dataset.themeChoice;
+      if (theme === "system") delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = theme;
+      await chrome.storage.local.set({ theme });
+      await showTheme();
+    }),
+  );
 }
 
 async function showUpdate() {

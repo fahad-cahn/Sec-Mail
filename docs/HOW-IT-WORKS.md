@@ -11,7 +11,7 @@ There are three parts, all on your computer:
 | The service (`receiver/`) | A small program running hidden in the background. It reads your mailboxes, finds emails from the last few minutes that carry a code or a link, and picks it out. |
 | The extension (`extension/`) | Spots the code box on a sign-in page, asks the service for the code for that site, and fills it in. |
 | The helper | Lets the extension find the service and start it again if it is not running, so there is nothing to set up by hand. |
-| The tray icon | The red icon near the clock. Shows whether the service is running, with Start, Stop and Settings. |
+| The tray icon | The black "M" icon near the clock. Shows whether the service is running, with Start, Stop and Settings. |
 
 Nothing is sent to any server other than your mail provider (to read your own
 mail), plus one look a day at GitHub for the newest version number if you leave

@@ -1,8 +1,10 @@
 import { getSettings, getStatus, helper, INSTALLER, onMac, startService, updateIfChanged } from "./lib.js";
+import { confetti, words } from "./motion.js";
 
 updateIfChanged();
 
 const $ = (id) => document.getElementById(id);
+words(document.querySelector("h1"));
 
 function mark(step, done, text) {
   $(step).dataset.state = done ? "done" : "waiting";
@@ -10,6 +12,8 @@ function mark(step, done, text) {
   if (text) $(step).querySelector(".muted").textContent = text;
 }
 for (const [i, step] of ["stepService", "stepMailbox", "stepPractice"].entries()) $(step).dataset.number = i + 1;
+
+let wasDone; // not known until the first look
 
 // Looks at how far the setup has come, and shows it.
 async function check() {
@@ -56,7 +60,11 @@ async function check() {
   $("practiceAction").className = !practiced && mailboxes > 0 ? "primary" : "";
   $("practiceAction").disabled = !status;
 
-  $("allDone").hidden = !(status && mailboxes > 0 && practiced);
+  // The last step done while this page is open gets a small celebration.
+  const done = Boolean(status && mailboxes > 0 && practiced);
+  if (done && wasDone === false) confetti();
+  if (status) wasDone = done;
+  $("allDone").hidden = !done;
 }
 
 $("serviceAction").addEventListener("click", async () => {

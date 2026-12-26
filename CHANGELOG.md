@@ -2,6 +2,18 @@
 
 The newest version is at the top.
 
+## 1.4.0
+
+- A completely new look: the popup, settings, welcome page, practice page, and
+  the button and card on websites. Black on white (or white on black in the dark
+  theme), with colour only while a code is on its way or has just landed.
+- A new logo: an M whose middle is an envelope's flap. It opens and closes while
+  Mailcode waits for an email.
+- Movement: codes land character by character, lists close up when something is
+  removed, a new theme opens as a circle, and more. If your computer is set to
+  show less motion, everything stays still.
+- The card on websites is light or dark too, following the theme you chose.
+
 ## 1.3.1
 
 - Mailcode's service and the icon near the clock restart by themselves when a new

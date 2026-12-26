@@ -36,7 +36,7 @@ for index, file in enumerate(files):
 
 lengths[-1] = max(lengths[-1], 2500)  # rest on the last picture before it starts over
 # One set of colours for the whole clip, taken from every picture side by side,
-# so Mailcode's red button stays red.
+# so Mailcode's small touches of colour stay right.
 width, height = kept[0].size
 every = Image.new("RGB", (width * len(kept), height))
 for index, frame in enumerate(kept):

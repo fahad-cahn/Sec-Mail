@@ -731,6 +731,7 @@ const only = (...names) => {
     check("popup: with no code, the recent emails are listed", unread.includes("Quiet Sender") && unread.includes("Welcome back"), unread.split("\n").join(" | "));
     await popup.screenshot({ path: path.join(SHOTS, "popup-emails.png") });
     await popup.click("#emailList summary");
+    await sleep(700); // it slides open
     check("popup: a click shows the email's text, as plain text", (await popup.innerText("#emailList details p")).includes("purple-window. <img src=x>") && (await popup.locator("#emailList img").count()) === 0);
     await popup.screenshot({ path: path.join(SHOTS, "popup-email-open.png") });
     only("site.eml", "nocode.eml");

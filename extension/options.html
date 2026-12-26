@@ -9,76 +9,74 @@
   </head>
   <body class="app">
     <!-- Where you are -->
-    <aside class="side">
-      <div class="side-brand">
-        <img src="icons/128.png" alt="" width="32" height="32" />
-        <span>Mailcode</span>
-      </div>
+    <header class="top">
+      <a class="brand" href="#overview">
+        <svg class="logo-mark" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="5.2" y1="0" x2="18.8" y2="0"><stop stop-color="#8b6cff" /><stop offset="0.5" stop-color="#3aa0ff" /><stop offset="1" stop-color="#2bd6b4" /></linearGradient></defs><rect width="24" height="24" rx="6.5" /><path class="flap" d="M6.4 7.4 12 13.4 17.6 7.4" /><path d="M6.4 17.3V7.4M17.6 17.3V7.4" /></svg>
+        Mailcode
+      </a>
       <nav class="nav" aria-label="Settings">
-        <a href="#overview" data-tab="overview">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>
-          Overview
-        </a>
-        <a href="#mailboxes" data-tab="mailboxes">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
-          Mailboxes
-          <span id="mailboxCount" class="count" hidden></span>
-        </a>
-        <a href="#pages" data-tab="pages">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 14h.01M12 14h.01M17 14h.01M3 9h18" /></svg>
-          Sign-in pages
-        </a>
-        <a href="#trusted" data-tab="trusted">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.500 7-4.500 7-9V6z" /><path d="m9 12 2 2 4-4" /></svg>
-          Trusted senders
-        </a>
-        <a href="#history" data-tab="history">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-          History
-        </a>
-        <a href="#advanced" data-tab="advanced">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></svg>
-          Advanced
-        </a>
+        <a href="#overview" data-tab="overview">Overview</a>
+        <a href="#mailboxes" data-tab="mailboxes">Mailboxes <span id="mailboxCount" class="count" hidden></span></a>
+        <a href="#pages" data-tab="pages">Sign-in pages</a>
+        <a href="#trusted" data-tab="trusted">Trusted senders</a>
+        <a href="#history" data-tab="history">History</a>
+        <a href="#advanced" data-tab="advanced">Advanced</a>
       </nav>
-      <div class="side-foot">
-        <span id="sideState" class="state" hidden></span>
-        <span class="muted" id="version"></span>
-      </div>
-    </aside>
+      <span id="sideState" class="state" hidden></span>
+      <span class="muted version" id="version"></span>
+    </header>
 
     <main class="content">
       <!-- Overview -->
       <section class="tab" id="tab-overview">
-        <header class="tab-head">
-          <h1>Overview</h1>
-          <p class="muted">Mailcode fills in the codes that sites email you, so you never open your inbox to sign in.</p>
-        </header>
-
-        <a id="updateBanner" class="banner" target="_blank" rel="noreferrer" hidden>
+        <a id="updateBanner" class="banner" data-spot target="_blank" rel="noreferrer" hidden>
           <strong id="updateTitle"></strong>
           <span class="muted" data-mac="Download it from GitHub and run Install.command again. Your mailboxes and settings are kept.">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
         </a>
 
-        <div id="statusCard" class="status" aria-live="polite">
-          <span class="beacon" aria-hidden="true"></span>
-          <div class="words">
-            <h2 id="connectionState">Checking…</h2>
-            <p class="muted" id="connectionSummary"></p>
+        <div class="opening">
+          <div id="statusCard" class="status" aria-live="polite">
+            <h1 id="connectionState">Checking…</h1>
+            <p class="status-line muted">
+              <span class="beacon" aria-hidden="true"></span>
+              <span id="connectionSummary"></span>
+            </p>
+            <button id="power" hidden></button>
           </div>
-          <button id="power" hidden></button>
+
+          <!-- What Mailcode does, as a small picture. A click plays it again. -->
+          <div class="stage play" id="stage" aria-hidden="true">
+            <div class="scene" data-tilt>
+              <div class="letter"></div>
+              <div class="letter"></div>
+              <div class="letter">
+                <svg class="logo-mark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" /><path class="flap" d="M6.4 7.4 12 13.4 17.6 7.4" /><path d="M6.4 17.3V7.4M17.6 17.3V7.4" /></svg>
+                <i style="width: 62%"></i>
+                <i style="width: 88%"></i>
+                <i style="width: 44%"></i>
+              </div>
+              <div class="slots">
+                <span style="--i: 0"><b style="--i: 0">4</b></span>
+                <span style="--i: 1"><b style="--i: 1">8</b></span>
+                <span style="--i: 2"><b style="--i: 2">2</b></span>
+                <span style="--i: 3"><b style="--i: 3">9</b></span>
+                <span style="--i: 4"><b style="--i: 4">1</b></span>
+                <span style="--i: 5"><b style="--i: 5">3</b></span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="tiles">
-          <a class="tile" href="#mailboxes">
+          <a class="tile" data-spot href="#mailboxes">
             <span class="muted">Mailboxes</span>
             <strong id="tileMailboxes">–</strong>
           </a>
-          <a class="tile" href="#pages">
+          <a class="tile" data-spot href="#pages">
             <span class="muted">Automatic filling</span>
             <strong id="tileAuto">–</strong>
           </a>
-          <a class="tile" href="#pages">
+          <a class="tile" data-spot href="#pages">
             <span class="muted">Shortcut</span>
             <strong id="tileShortcut">–</strong>
           </a>
@@ -86,23 +84,23 @@
 
         <div class="group">
           <h2 class="group-title">How your codes stay safe</h2>
-          <ul class="rows facts">
+          <ul class="rows">
             <li>
-              <span class="tick" aria-hidden="true"></span>
+              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
                 <strong>Everything stays on this computer</strong>
                 <span class="muted">Your mail is read by the local service only. Nothing is sent to any other server.</span>
               </div>
             </li>
             <li>
-              <span class="tick" aria-hidden="true"></span>
+              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
                 <strong>A code is only typed into the site that sent it</strong>
                 <span class="muted">From any other sender it is shown with a warning, and the page itself cannot read it.</span>
               </div>
             </li>
             <li>
-              <span class="tick" aria-hidden="true"></span>
+              <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
               <div class="setting">
                 <strong>Links are never opened by themselves</strong>
                 <span class="muted">A verify or sign-in link opens only when you click it, and you see where it goes first.</span>
@@ -188,7 +186,6 @@
         </div>
       </section>
 
-      <!-- (the list of sites with their own rule is part of "Sign-in pages", above) -->
       <!-- Trusted senders -->
       <section class="tab" id="tab-trusted" hidden>
         <header class="tab-head">
@@ -268,7 +265,7 @@
               <button id="checkAll" class="quiet">Check now</button>
             </li>
           </ul>
-          <ul id="checkResults" class="rows facts" hidden></ul>
+          <ul id="checkResults" class="rows" hidden></ul>
         </div>
 
         <div class="group">
@@ -319,7 +316,7 @@
             </div>
           </div>
         </div>
-        <p class="muted">Mailcode keeps itself up to date from its folder.</p>
+        <p class="muted note">Mailcode keeps itself up to date from its folder.</p>
       </section>
     </main>
 
@@ -337,24 +334,24 @@
 
       <div id="chooser" class="choices">
         <p class="muted">Where do your sign-in codes arrive?</p>
-        <button type="button" class="choice" id="chooseGmail">
-          <span class="mark gmail" aria-hidden="true">G</span>
+        <button type="button" class="choice" data-spot id="chooseGmail">
+          <span class="mark" aria-hidden="true">G</span>
           <span class="setting">
             <strong>Gmail</strong>
             <span class="muted" id="gmailHow"></span>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </button>
-        <button type="button" class="choice" id="chooseOutlook">
-          <span class="mark outlook" aria-hidden="true">O</span>
+        <button type="button" class="choice" data-spot id="chooseOutlook">
+          <span class="mark" aria-hidden="true">O</span>
           <span class="setting">
             <strong>Outlook, Hotmail or Live</strong>
             <span class="muted">Sign in on Microsoft's page. Read-only access.</span>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </button>
-        <button type="button" class="choice" id="chooseOther">
-          <span class="mark other" aria-hidden="true">@</span>
+        <button type="button" class="choice" data-spot id="chooseOther">
+          <span class="mark" aria-hidden="true">@</span>
           <span class="setting">
             <strong>Another email provider</strong>
             <span class="muted">iCloud, Yahoo, work or school mail. Uses an app password.</span>

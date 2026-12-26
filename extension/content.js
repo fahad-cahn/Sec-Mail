@@ -405,85 +405,103 @@
   // goes in later through textContent.
   root.innerHTML = `
     <style>
-      :host { all: initial; }
+      :host {
+        all: initial;
+        --spring: linear(0, 0.058, 0.189, 0.348, 0.505, 0.644, 0.759, 0.849, 0.915, 0.96, 0.99, 1.007, 1.016, 1.02, 1.017, 1.011, 1.006, 1.002, 1);
+        --bounce: linear(0, 0.072, 0.246, 0.465, 0.685, 0.877, 1.024, 1.12, 1.168, 1.179, 1.162, 1.128, 1.088, 1.05, 1.016, 0.992, 0.976, 0.969, 0.972, 0.985, 0.998, 1.005, 1.006, 1.002, 1);
+      }
       * { box-sizing: border-box; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
       button { font: inherit; cursor: pointer; }
+
+      /* The button: Mailcode's mark, black in every theme. */
       #button {
         position: fixed; top: 0; left: 0; width: 26px; height: 26px; padding: 0;
         display: none; align-items: center; justify-content: center;
-        border: 0; border-radius: 7px; background: #d7263d; color: #fff;
-        box-shadow: 0 1px 4px rgba(0,0,0,.3); transition: background .15s;
+        border: 0; border-radius: 8px; background: #111113; color: #fff;
+        box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 3px 10px rgba(17,17,19,.28);
+        transition: background .25s, scale .5s var(--bounce);
+        animation: pop .6s var(--bounce);
       }
-      #button:hover { background: #b81f33; }
-      #button:active { transform: scale(.94); }
-      #button:focus-visible { outline: 2px solid #ff9aa5; outline-offset: 2px; }
-      #button[data-state="watching"] svg { animation: pulse 1.4s ease-in-out infinite; }
-      #button[data-state="busy"] svg, #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
-      #button[data-state="busy"]::after {
-        content: ""; width: 12px; height: 12px; border-radius: 50%;
-        border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .8s linear infinite;
+      #button:hover { scale: 1.12; }
+      #button:active { scale: .92; transition-duration: .08s; }
+      #button:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
+      #button svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+      #flap { d: path("M6.4 7.4 12 13.4 17.6 7.4"); transition: d .6s var(--bounce); }
+      #button:hover #flap { d: path("M6.4 7.4 12 4.6 17.6 7.4"); }
+      #button[data-state="watching"] #flap, #button[data-state="busy"] #flap { animation: flap 1.5s var(--spring) infinite alternate; }
+      #button[data-state="busy"]::before {
+        content: ""; position: absolute; inset: -4px; border-radius: 12px; padding: 2px;
+        background: conic-gradient(transparent 30%, #8b6cff, #3aa0ff, #2bd6b4, transparent);
+        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+        animation: blink 1.2s ease-in-out infinite alternate;
       }
-      #button[data-state="done"] { background: #166534; }
-      #button[data-state="done"]::after { content: "✓"; font-size: 15px; font-weight: 700; }
-      #button[data-state="failed"] { background: #9a3412; }
-      #button[data-state="failed"]::after { content: "!"; font-size: 15px; font-weight: 700; }
-      @keyframes spin { to { transform: rotate(360deg); } }
-      @keyframes pulse { 50% { opacity: .35; } }
+      #button[data-state="done"] svg, #button[data-state="failed"] svg { display: none; }
+      #button[data-state="done"] { background: #0b7a4b; }
+      #button[data-state="failed"] { background: #8f5400; }
+      #button[data-state="done"]::after, #button[data-state="failed"]::after { font-size: 15px; font-weight: 700; animation: pop .6s var(--bounce); }
+      #button[data-state="done"]::after { content: "✓"; }
+      #button[data-state="failed"]::after { content: "!"; }
+      @keyframes pop { from { scale: .3; opacity: 0; } }
+      @keyframes blink { from { opacity: .35; } }
+      @keyframes flap { from { d: path("M6.4 7.4 12 13.4 17.6 7.4"); } to { d: path("M6.4 7.4 12 4.6 17.6 7.4"); } }
 
+      /* The card follows the computer's light or dark setting, or the one chosen in Mailcode. */
       #card {
-        position: fixed; top: 10px; right: 10px; width: 272px; max-width: calc(100vw - 20px);
-        display: none; padding: 11px 13px 0; border-radius: 14px; overflow: hidden;
-        background: radial-gradient(130% 90% at 50% -10%, rgba(255,92,108,.14), transparent 62%), #15181e;
-        color: #f0f2f5; border: 1px solid #2a2f3a;
-        box-shadow: 0 12px 36px rgba(0,0,0,.4); font-size: 13px; line-height: 1.45;
-        animation: card-in .3s cubic-bezier(.3,1.4,.5,1);
+        color-scheme: light dark;
+        --paper: light-dark(#ffffff, #17171a); --sunken: light-dark(#f4f4f5, #26262b);
+        --ink: light-dark(#111113, #f5f5f6); --on-ink: light-dark(#ffffff, #111113);
+        --muted: light-dark(#64646d, #a9a9b3); --line: light-dark(#dcdce0, #3d3d45);
+        --tone: var(--ink);
+        position: fixed; top: 14px; right: 14px; width: 292px; max-width: calc(100vw - 28px);
+        display: none; padding: 15px 17px 0; border-radius: 22px; overflow: hidden;
+        background: var(--paper); color: var(--ink);
+        box-shadow: 0 0 0 1px light-dark(rgba(17,17,19,.08), rgba(255,255,255,.1)), 0 24px 60px -12px rgba(17,17,19,.38);
+        font-size: 13.5px; line-height: 1.45;
+        animation: card-in .75s var(--spring);
       }
-      @keyframes card-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
-      @media (prefers-reduced-motion: reduce) { #card { animation: none; } }
-      #head { display: flex; align-items: center; gap: 7px; color: #b6bcc8; font-size: 12px; font-weight: 600; }
-      #dot { width: 8px; height: 8px; border-radius: 50%; background: #e0384a; flex: none; }
-      #card[data-tone="good"] #dot { background: #22c55e; }
-      #card[data-tone="warn"] #dot { background: #f59e0b; }
+      #card[data-tone="good"] { --tone: light-dark(#0b7a4b, #56d6a0); }
+      #card[data-tone="warn"] { --tone: light-dark(#a86400, #f0b75e); }
+      @keyframes card-in { from { opacity: 0; transform: translate(26px, -10px) scale(.92); } }
+      #head { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
+      #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
       #close {
-        margin-left: auto; padding: 0 2px; border: 0; background: none; color: #8d94a1;
-        font-size: 17px; line-height: 1;
+        margin: -4px -6px -4px auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none;
+        color: var(--muted); font-size: 18px; line-height: 1;
       }
-      #close:hover { color: #fff; }
+      #close:hover { background: var(--sunken); color: var(--ink); }
       #code {
-        display: none; margin-top: 8px; padding: 6px; border-radius: 8px; background: #20242c;
-        font: 600 22px/1.2 "Cascadia Code", "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .14em; text-align: center; user-select: all;
+        display: none; margin-top: 12px; padding: 10px 6px; border-radius: 14px; background: var(--sunken);
+        font: 600 26px/1.2 "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+        letter-spacing: .12em; text-align: center; user-select: all; overflow-wrap: anywhere;
       }
-      #detail { color: #b6bcc8; white-space: pre-line; overflow-wrap: anywhere; margin-top: 8px; font-size: 12.5px; }
-      #actions { display: none; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+      #code span { font: inherit; display: inline-block; animation: land .7s var(--bounce) backwards; animation-delay: calc(var(--i) * 45ms + .12s); }
+      @keyframes land { from { opacity: 0; filter: blur(6px); transform: translateY(-16px) scale(1.2); } 45% { opacity: 1; filter: none; } }
+      #detail { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; margin-top: 7px; font-size: 13px; }
+      #actions { display: none; gap: 7px; margin-top: 13px; flex-wrap: wrap; }
       #actions button {
-        padding: 6px 10px; border-radius: 7px; border: 1px solid #3a404c; background: #20242c;
-        color: #f2f4f8; font-weight: 600; font-size: 12.5px;
+        padding: 7px 14px; border-radius: 99px; border: 1px solid var(--line); background: none;
+        color: var(--ink); font-weight: 600; font-size: 13px; transition: border-color .2s, scale .45s var(--bounce);
       }
-      #actions button:hover { background: #2a2f39; }
-      #actions #primary { background: #e0384a; border-color: transparent; color: #fff; }
-      #actions #primary:hover { background: #ec5261; }
-      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #ff9aa5; outline-offset: 2px; }
-      #timer { height: 3px; margin: 10px -12px 0; background: #e0384a; transform-origin: left; }
-      #card[data-tone="good"] #timer { background: #22c55e; }
-      #card[data-tone="warn"] #timer { background: #f59e0b; }
+      #actions button:hover { border-color: var(--ink); }
+      #actions button:active { scale: .94; }
+      #actions #primary { background: var(--ink); border-color: transparent; color: var(--on-ink); }
+      #actions button:focus-visible, #close:focus-visible { outline: 2px solid #3aa0ff; outline-offset: 2px; }
+      #foot { height: 17px; margin: 0 -17px; display: flex; align-items: end; }
+      #timer { width: 100%; height: 3px; background: var(--tone); transform-origin: left; }
       @keyframes drain { to { transform: scaleX(0); } }
       @media (prefers-reduced-motion: reduce) {
-        #button[data-state="busy"]::after { animation-duration: 2.4s; }
-        #button[data-state="watching"] svg { animation: none; }
+        #button, #button::before, #button::after, #flap, #card, #code span { animation: none !important; transition: none !important; }
       }
     </style>
     <button id="button" type="button" title="Mailcode: get the emailed code" aria-label="Mailcode: get the emailed code">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="3.2" cy="8" r="1.7" fill="currentColor"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><circle cx="12.8" cy="8" r="1.7" fill="currentColor"/>
-      </svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="5.2" y1="0" x2="18.8" y2="0"><stop stop-color="#8b6cff"/><stop offset=".5" stop-color="#3aa0ff"/><stop offset="1" stop-color="#2bd6b4"/></linearGradient></defs><path id="flap" stroke="url(#light)" d="M6.4 7.4 12 13.4 17.6 7.4"/><path d="M6.4 17.3V7.4M17.6 17.3V7.4"/></svg>
     </button>
     <div id="card" role="status">
       <div id="head"><span id="dot"></span><span id="title"></span><button id="close" type="button" aria-label="Close">×</button></div>
       <div id="code"></div>
       <div id="detail"></div>
       <div id="actions"><button id="primary" type="button"></button><button id="secondary" type="button"></button></div>
-      <div id="timer"></div>
+      <div id="foot"><div id="timer"></div></div>
     </div>`;
   const ui = (id) => root.getElementById(id);
   const mount = () => {
@@ -491,11 +509,23 @@
   };
 
   let cardTimer;
+  let leaving = null; // the card's way out, while it plays
   // actions: up to two of { label, run }. seconds: 0 keeps the card until replaced.
   function card({ title, code = "", detail = "", tone = "info", actions = [], seconds = 8 }) {
     mount();
+    leaving?.cancel();
+    leaving = null;
+    ui("card").style.colorScheme = ["light", "dark"].includes(settings.theme) ? settings.theme : "";
     ui("title").textContent = title;
-    ui("code").textContent = code;
+    // One character after the other lands in the card.
+    ui("code").replaceChildren(
+      ...[...code].map((char, i) => {
+        const letter = document.createElement("span");
+        letter.textContent = char;
+        letter.style.setProperty("--i", i);
+        return letter;
+      }),
+    );
     ui("code").style.display = code ? "block" : "none";
     ui("detail").textContent = detail;
     ui("detail").style.display = detail ? "block" : "none";
@@ -519,8 +549,15 @@
   }
   function hideCard() {
     clearTimeout(cardTimer);
-    ui("card").style.display = "none";
-    ui("code").textContent = "";
+    if (leaving || ui("card").style.display !== "block") return;
+    const gone = () => {
+      leaving = null;
+      ui("card").style.display = "none";
+      ui("code").textContent = "";
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return gone();
+    leaving = ui("card").animate([{}, { opacity: 0, transform: "translate(26px, -6px) scale(.95)" }], { duration: 200, easing: "ease-in" });
+    leaving.onfinish = gone;
   }
   ui("close").addEventListener("click", hideCard);
 

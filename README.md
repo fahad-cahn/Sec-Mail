@@ -66,7 +66,7 @@ Your Mac may say that a background item was added, and may ask to use your
 Keychain. Both are Mailcode: it starts when you log in, and it keeps the key
 to your saved sign-ins in the Keychain.
 
-On a Mac, the small red Mailcode icon is in the **menu bar** at the top right,
+On a Mac, the small black Mailcode icon is in the **menu bar** at the top right,
 not near the clock. To remove Mailcode, do the same three steps with
 **`Uninstall.command`**.
 
@@ -110,7 +110,7 @@ If the email has a **link** instead of a code, the card shows a
 
 **Nothing happened?** Try one of these:
 
-- Click the small red button next to the code box.
+- Click the small black button next to the code box.
 - Press **Alt+Shift+O**.
 - Click the Mailcode icon at the top of your browser.
 
@@ -128,7 +128,7 @@ Click the Mailcode icon at the top of your browser.
 
 ![The settings](docs/images/settings.png)
 
-There is also a small red Mailcode icon near the clock. Right-click it to
+There is also a small black Mailcode icon near the clock. Right-click it to
 start, stop or pause Mailcode.
 
 **A code for a program that is not in your browser?** Click into its code box
@@ -160,3 +160,4 @@ extensions page and delete the folder.
 - [How Mailcode works](docs/HOW-IT-WORKS.md): the details, for the curious.
 - [Security](SECURITY.md): what Mailcode can reach and where things are kept.
 - [Licence](LICENSE): MIT. Free to use and change.
+  The typeface, [Figtree](extension/fonts/LICENSE.txt), has its own open licence (OFL 1.1).

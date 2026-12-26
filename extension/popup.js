@@ -20,6 +20,7 @@ import {
   startService,
   updateIfChanged,
 } from "./lib.js";
+import "./motion.js";
 
 const $ = (id) => document.getElementById(id);
 let tab;
@@ -30,6 +31,8 @@ let shownAt = 0; // when `current` was shown, to keep its age ticking
 const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "resume", "copyLink", "copy", "again"];
 function showOnly(...ids) {
   for (const id of PARTS) $(id).hidden = !ids.includes(id);
+  // The envelope in the corner opens and closes while Mailcode waits.
+  document.body.classList.toggle("waiting", ids.includes("waiting"));
 }
 
 function say(text, tone = "muted") {
@@ -49,23 +52,17 @@ function fail(title, text = "") {
 }
 
 // A badge for a sender: the site's own icon when the email comes from the
-// site that is open, otherwise the sender's initial on a colour of its own.
+// site that is open, otherwise the sender's initial.
 function avatar(element, name, iconUrl) {
   element.replaceChildren();
-  element.style.background = "";
   if (iconUrl) {
     const image = document.createElement("img");
     image.src = iconUrl;
     image.alt = "";
     image.addEventListener("error", () => avatar(element, name));
     element.append(image);
-    element.classList.add("has-icon");
     return;
   }
-  element.classList.remove("has-icon");
-  let hash = 0;
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  element.style.background = `hsl(${hash} 52% 42%)`;
   element.textContent = (name.trim()[0] ?? "?").toUpperCase();
 }
 
@@ -80,7 +77,8 @@ function showCode(code) {
     return cell;
   });
   $("code").replaceChildren(...cells);
-  $("code").className = code.length > 8 ? "cells long" : "cells";
+  // Letters and digits together get the typeface where 0 and O cannot be confused.
+  $("code").className = `cells fresh${code.length > 8 ? " long" : ""}${/[a-z]/i.test(code) ? " mixed" : ""}`;
 }
 
 async function copy(text, done = "Copied") {
@@ -96,6 +94,11 @@ async function copy(text, done = "Copied") {
 
 async function copyCode() {
   if (!(await copy(current.code))) return;
+  hop();
+}
+
+function hop() {
+  $("code").classList.remove("fresh");
   // The cells turn green and hop, one after the other.
   $("code").classList.remove("copied");
   void $("code").offsetWidth;
@@ -159,7 +162,8 @@ async function load(skipUsed) {
       showCode(result.code);
       showOnly("result", "copy", "again", ...(canFill ? ["fill"] : []));
       $("copy").className = canFill ? "" : "primary";
-      await copyCode();
+      // Copied straight away; the cells turn green once they have all landed.
+      if (await copy(result.code)) setTimeout(hop, 650 + result.code.length * 60);
     } else {
       const verify = result.link_kind === "verify";
       $("linkTitle").textContent = verify ? "Verification link" : "Sign-in link";
@@ -406,7 +410,7 @@ $("report").addEventListener("click", async () => {
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
-// The waiting cells shimmer one after the other.
+// The waiting cells breathe one after the other.
 [...document.querySelectorAll(".cells.ghost span")].forEach((cell, i) => cell.style.setProperty("--i", i));
 
 if (await updateIfChanged()) {
