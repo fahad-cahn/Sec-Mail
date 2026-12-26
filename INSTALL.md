@@ -136,16 +136,18 @@ For Firefox or Zen, follow "In Firefox or Zen" in [README.md](README.md).
 | The welcome page says "Start Sec-Mail" | Run step 3 again, then reload the page. |
 | It is installed, but the extension cannot reach it | The folder was moved. Run step 3 again from where it is now. |
 | Google shows no app passwords | Turn on 2-Step Verification for that Google account. Work and school accounts may not allow them. |
-| The code is not typed in | Reload the website's tab. Then use **Check everything** in Sec-Mail's settings. |
+| The code is not typed in | Reload the website's tab. Then open Sec-Mail's settings: they say what is wrong. |
 
 ### Update
 
-```text
-git pull
-```
+Sec-Mail looks for a new version once a day and installs it by itself. **Update** in its
+settings does it right away. It uses the GitHub sign-in that Git has on this computer; if
+the settings say that GitHub did not let this computer in, run `gh auth login` (or
+`git fetch` in the Sec-Mail folder) and have the person sign in.
 
-Then run step 3 again. The extension reloads itself; the person only reloads the website
-tabs that are open. Mailboxes and settings are kept.
+By hand, or from a version before 2.0: `git pull`, then run step 3 again. Mailboxes and
+settings are kept. A folder that came from a ZIP cannot update itself: clone it as in
+step 1 into a new folder and install from there. The mailboxes must then be added again.
 
 ### Remove
 

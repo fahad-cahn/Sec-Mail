@@ -16,7 +16,6 @@
 import {
   FRESH_SECONDS,
   ageText,
-  checkForUpdate,
   checkProblems,
   clock,
   copyInBackground,
@@ -30,36 +29,30 @@ import {
   siteOf,
   siteRules,
   pair,
-  record,
   showBadge,
   trustSender,
   updateIfChanged,
   warm,
 } from "./lib.js";
 
-// What the page is given, plus a note of it in the history (never the code itself).
-async function resolve(tab, options) {
-  // A code box in a frame belongs to the frame's site, not to the page around it.
-  const where = options.frameUrl ?? tab.url ?? "";
-  const delivery = await decide(tab, options);
-  if (["code", "show", "link"].includes(delivery.kind)) {
-    await record({
-      site: siteOf(where),
-      sender: delivery.sender,
-      kind: delivery.kind === "link" ? "link" : "code",
-      how: delivery.kind === "code" ? "filled" : delivery.kind === "show" ? "shown" : "offered",
-    });
-  }
-  return delivery;
-}
+// Older versions kept a list of the sites Sec-Mail helped with, and had switches
+// for the button and the update check. Those are gone, so what they saved goes too.
+chrome.storage.local.remove(["history", "pageButton", "updateCheck", "updateCheckedAt", "latestVersion"]);
 
-async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl }) {
+async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl, again = false, given = [] }) {
   const site = siteOf(frameUrl ?? tab.url ?? "");
   // A site with its own rule ("never" or "always ask") gets nothing unasked.
   if (auto && (await siteRules())[site]) return { kind: "silent", stop: true };
   let result;
   try {
-    result = await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip, to });
+    // Asked for with an empty box: the newest code may be one used before, when
+    // it was typed in on this very page, or is so new that it is the one meant.
+    if (again) {
+      const newest = await fetchCode(site, { wait: 0, to });
+      const meant = given.includes(newest.key) || newest.age_seconds <= FRESH_SECONDS;
+      if (newest.code && meant && (await isTrusted(site, newest))) result = newest;
+    }
+    result ??= await fetchCode(site, { wait: auto ? 10 : 30, skipUsed: true, skip, to });
   } catch (error) {
     // Service not reachable: an unasked wait asks again in a few seconds, not every 300 ms.
     return auto ? { kind: "silent", retryIn: 5000 } : { kind: "none", text: error.message };
@@ -114,7 +107,8 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl })
     };
   }
   if (auto) return { kind: "silent", skip: result.key };
-  return { kind: "none", text: `No new code arrived by email.${problemsText(result.problems)}` };
+  const problems = problemsText(result.problems);
+  return { kind: "none", quiet: !problems.trim(), text: `No new code arrived by email.${problems}` };
 }
 
 // Talk to the page's content script, putting it there first if the tab was
@@ -185,8 +179,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       skip: Array.isArray(message.skip) ? message.skip.slice(-30).map(String) : [],
       to: String(message.to ?? "").slice(0, 254), // the address the page says it emailed
       frameUrl: sender.frameId ? sender.url : undefined,
+      again: !auto && message.again === true,
+      given: Array.isArray(message.given) ? message.given.slice(-30).map(String) : [],
     };
-    resolve(sender.tab, options).then(reply, (error) =>
+    decide(sender.tab, options).then(reply, (error) =>
       reply({ kind: auto ? "silent" : "none", text: String(error?.message ?? error) }),
     );
     return true; // the answer comes later
@@ -240,7 +236,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (type === "mailcode-fill-tab" && fromOwnPage) {
     toPage(message.tabId, {
       type: "mailcode-apply",
-      delivery: { kind: "code", code: message.code, copied: true, text: message.text },
+      delivery: { kind: "code", code: message.code, key: message.key, copied: true, text: message.text },
     }).then(
       (answer) => reply(answer),
       () => reply({ filled: false }),
@@ -260,6 +256,12 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 
 // Pick up a newer version from the extension's folder without anyone pressing "reload".
 updateIfChanged();
+// Reloading closes the settings page. When "Update" was clicked there, open it again.
+chrome.storage.local.get({ reopen: 0 }).then(async ({ reopen }) => {
+  if (!reopen) return;
+  await chrome.storage.local.remove("reopen");
+  if (Date.now() - reopen < 60_000) chrome.tabs.create({ url: chrome.runtime.getURL("options.html?updated#settings") });
+});
 // A fresh install has no token yet: ask the helper for it, so pages work at once.
 chrome.storage.local.get({ token: "" }).then(({ token }) => token || pair());
 chrome.runtime.onStartup.addListener(updateIfChanged);
@@ -268,12 +270,11 @@ chrome.alarms?.create("mailcode-update", { periodInMinutes: 1 });
 chrome.alarms?.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "mailcode-update") return;
   if (await updateIfChanged()) return;
-  // Every five minutes: does a mailbox need signing in to again? Once a day: is there a newer version?
+  // Every five minutes: does a mailbox need signing in to again?
   const { ticks = 0 } = await chrome.storage.session.get("ticks");
   await chrome.storage.session.set({ ticks: ticks + 1 });
   if (ticks % 5 === 0) {
     await checkProblems();
-    await checkForUpdate();
   }
 });
 showBadge();

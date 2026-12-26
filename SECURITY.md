@@ -15,7 +15,7 @@ security experts. Decide with that in mind.
 | **Gmail, signed in the normal Google way** | Read only (`gmail.readonly`). |
 | **Gmail or any mailbox added with an app password** | An app password could do more than read. Sec-Mail only reads, and opens the mailbox in read-only mode. You are trusting Sec-Mail's code on this point. |
 | **Web pages** | The extension runs on every page so it can spot code boxes. It looks at the page's input boxes and the words around them. It does not read what you type, your passwords, or the rest of the page. |
-| **The internet** | Sec-Mail talks to your mail provider to read your own mail. Once a day it fetches a version number from GitHub (you can turn this off). Nothing else. There is no Sec-Mail server. |
+| **The internet** | Sec-Mail talks to your mail provider to read your own mail. Once a day it asks GitHub for a new version of itself, with the GitHub sign-in Git already has. Nothing else. There is no Sec-Mail server. |
 
 Only emails from the last 10 minutes are looked at, and only to find a code or
 a verify link. When no code is found, the Sec-Mail popup shows you those emails
@@ -31,7 +31,6 @@ Everything stays on your computer.
 | The secret that lets the extension talk to the service | `receiver/data/config.json` and the extension's storage | Never leaves the computer |
 | Codes | In memory only | Never written to disk |
 | Emails | Not kept | Read, searched for a code, and dropped |
-| History (which sites, when) | The extension's storage in your browser | The codes themselves are never saved |
 | The log (`receiver/data/mailcode.log`) | `receiver/data/` | Holds errors only. No codes, no email text, no site names |
 
 A program running as you on this computer can still ask Windows (or, on a
@@ -88,6 +87,9 @@ security audit, and nobody outside the project has reviewed it.
 
 ## Taking access back
 
+- **Updates install by themselves.** Whoever can push to the repository can put code on the
+  computers of everyone who uses Sec-Mail. Give push access only to people you trust with
+  your mail, and have them use two-step sign-in on GitHub.
 - **Remove a mailbox** in Sec-Mail's settings. For Gmail this also takes the
   permission back at Google.
 - **Outlook:** Microsoft account → Privacy → Apps and services → remove Sec-Mail.

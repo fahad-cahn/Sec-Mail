@@ -4,6 +4,8 @@
 #  - Mac: a real install with Install.command on a real Mac, the service tests,
 #    a sign-in code filled into a page in Microsoft Edge and in Firefox, and a
 #    real uninstall.
+#  - When both pass on main, the `ready` branch moves to that version. That is
+#    what Sec-Mail on everyone's computer updates itself to.
 name: Tests
 
 on:
@@ -120,3 +122,22 @@ jobs:
           name: mac-run
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
+
+  ready:
+    name: Mark this version as ready
+    needs: [service, mac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move the ready branch here, unless a newer version is there already
+        run: |
+          if git fetch origin ready && git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "A newer version is already marked as ready."
+          else
+            git push origin HEAD:refs/heads/ready
+          fi

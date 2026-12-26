@@ -54,10 +54,10 @@ def loads(module: str) -> bool:
     return done.returncode == 0
 
 
-def start(module: str, *arguments: str) -> None:
+def start(module: str, *arguments: str) -> subprocess.Popen:
     """Start a Sec-Mail program on its own, so it outlives this one."""
     apart = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
-    subprocess.Popen(
+    return subprocess.Popen(
         [sys.executable, "-m", module, *arguments], cwd=RECEIVER,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **apart,
     )

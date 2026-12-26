@@ -105,7 +105,7 @@ const mail = (fresh) => {
 
     const settings = await context.newPage();
     await settings.setViewportSize({ width: 1100, height: 860 });
-    await settings.goto(`chrome-extension://${id}/options.html#advanced`);
+    await settings.goto(`chrome-extension://${id}/options.html#settings`);
     await sleep(2500);
     const words = await settings.innerText("body");
     check("the settings use the Mac's wording", words.includes("Start when you log in") && !words.includes("Start with Windows"));

@@ -144,6 +144,13 @@ async function ask(path, method = "GET", body = undefined) {
 
 export const getStatus = () => ask("/v1/status");
 
+// "gmail" or "outlook" (also for a mailbox added with an app password), or "" for the rest.
+export function providerOf(kind, host = "") {
+  if (kind === "gmail" || /(^|\.)(gmail|googlemail)\.com$/.test(host)) return "gmail";
+  if (kind === "outlook" || /(^|\.)(outlook|office365)\.com$/.test(host)) return "outlook";
+  return "";
+}
+
 // Opens the browser for the sign-in. Watch getStatus().signin for how it went.
 export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ kind })}`, "POST");
 // Gives up on a sign-in that is still open in the browser.
@@ -178,10 +185,11 @@ export async function markUsed(key) {
 
 // The newest code (or sign-in link) for `site`. Waits up to `wait` seconds for
 // the email to arrive. With `skipUsed`, emails already handed out are passed over.
-export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [], to = "" } = {}) {
+export async function fetchCode(site, { wait = 30, skipUsed = false, skip = [], to = "", older = false } = {}) {
   const query = new URLSearchParams({ site, wait: String(wait) });
   // The address the page says it emailed, so another address's code is not taken by mistake.
   if (to) query.set("to", to);
+  if (older) query.set("older", "1"); // an older one from the site itself will do, without the wait
   const exclude = new Set(skip);
   if (skipUsed) for (const key of await usedKeys()) exclude.add(key);
   for (const key of exclude) query.append("exclude", key);
@@ -276,19 +284,6 @@ export async function copyInBackground(text) {
   }
 }
 
-// ---- History ------------------------------------------------------------------
-// What Sec-Mail did and for which site, kept in this browser only. The code
-// itself is never written down.
-
-export async function record(entry) {
-  const { history } = await chrome.storage.local.get({ history: [] });
-  history.push({ when: Date.now(), ...entry });
-  await chrome.storage.local.set({ history: history.slice(-200) });
-}
-
-export const getHistory = async () => (await chrome.storage.local.get({ history: [] })).history;
-export const clearHistory = () => chrome.storage.local.set({ history: [] });
-
 // ---- Noticing problems ----------------------------------------------------------
 // A mailbox whose sign-in ran out stops delivering codes without a word. This
 // looks now and then, remembers which mailboxes need attention, and puts a
@@ -325,40 +320,9 @@ export async function checkProblems() {
   await showBadge();
 }
 
-// ---- A newer version on GitHub ------------------------------------------------------
-// Looked up once a day at most, and only the version number is fetched.
-
-const LATEST = "https://raw.githubusercontent.com/fahad-cahn/Sec-Mail/main/extension/manifest.json";
-export const DOWNLOAD_PAGE = "https://github.com/fahad-cahn/Sec-Mail#get-it";
-
-export function isNewer(candidate, current) {
-  const a = String(candidate).split(".").map(Number);
-  const b = String(current).split(".").map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
-  }
-  return false;
-}
-
-export async function checkForUpdate({ force = false } = {}) {
-  const saved = await chrome.storage.local.get({ updateCheck: true, updateCheckedAt: 0, updateUrl: LATEST });
-  if (!saved.updateCheck || (!force && Date.now() - saved.updateCheckedAt < 24 * 3600 * 1000)) return;
-  await chrome.storage.local.set({ updateCheckedAt: Date.now() });
-  try {
-    const response = await fetch(saved.updateUrl, { cache: "no-store" });
-    if (!response.ok) return;
-    const latest = (await response.json()).version;
-    await chrome.storage.local.set({ latestVersion: latest || "" });
-  } catch {
-    // No network, or nothing published there: try again tomorrow.
-  }
-}
-
-// The newer version's number, or "" when this one is current.
-export async function newerVersion() {
-  const { latestVersion } = await chrome.storage.local.get({ latestVersion: "" });
-  return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : "";
-}
+// ---- Updating -----------------------------------------------------------------------
+// The service looks for a new version once a day by itself; this makes it look now.
+export const update = () => ask("/v1/update", "POST");
 
 // ---- Pausing ----------------------------------------------------------------------
 // "Pause for an hour": the service hands out nothing until then, and starts
@@ -382,8 +346,6 @@ export async function setSiteRule(site, rule) {
   else delete rules[site];
   await chrome.storage.local.set({ siteRules: rules });
 }
-
-export const ISSUES_PAGE = "https://github.com/fahad-cahn/Sec-Mail/issues/new";
 
 // Ask the service to start watching the mailboxes now, ahead of a code being asked for.
 export const warm = () => ask("/v1/ping?warm=1").catch(() => {});

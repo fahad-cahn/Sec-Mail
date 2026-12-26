@@ -10,107 +10,26 @@
   <body class="app">
     <!-- Where you are -->
     <header class="top">
-      <a class="brand" href="#overview">
+      <a class="brand" href="#mailboxes">
         <svg class="logo-mark" width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><path fill="#7537d6" d="M13 1h22v5a11 11 0 0 1-11 11H13A8 8 0 0 1 13 1Z"/><path fill="#5c27b3" d="M23 35H1v-5a11 11 0 0 1 11-11h11a8 8 0 0 1 0 16Z"/></svg>
         Sec-Mail
       </a>
       <nav class="nav" aria-label="Settings">
-        <a href="#overview" data-tab="overview">Overview</a>
         <a href="#mailboxes" data-tab="mailboxes">Mailboxes <span id="mailboxCount" class="count" hidden></span></a>
-        <a href="#pages" data-tab="pages">Sign-in pages</a>
-        <a href="#trusted" data-tab="trusted">Trusted senders</a>
-        <a href="#history" data-tab="history">History</a>
-        <a href="#advanced" data-tab="advanced">Advanced</a>
+        <a href="#settings" data-tab="settings">Settings</a>
       </nav>
-      <span id="sideState" class="state" hidden></span>
+      <a id="sideState" class="state" href="#settings" hidden></a>
       <span class="muted version" id="version"></span>
     </header>
 
     <main class="content">
-      <!-- Overview -->
-      <section class="tab" id="tab-overview">
-        <a id="updateBanner" class="banner" target="_blank" rel="noreferrer" hidden>
-          <strong id="updateTitle"></strong>
-          <span class="muted" data-mac="Download it from GitHub and run Install.command again. Your mailboxes and settings are kept.">Download it from GitHub and run Install.cmd again. Your mailboxes and settings are kept.</span>
-        </a>
-
-        <div class="opening">
-          <div id="statusCard" class="status" aria-live="polite">
-            <h1 id="connectionState">Checking…</h1>
-            <p class="status-line muted" id="statusLine" hidden>
-              <span id="connectionSummary"></span>
-            </p>
-            <button id="power" hidden></button>
-          </div>
-
-          <!-- What Sec-Mail does, as a small picture. A click plays it again. -->
-          <div class="stage play" id="stage" aria-hidden="true">
-            <div class="scene" data-tilt>
-              <div class="letter"></div>
-              <div class="letter"></div>
-              <div class="letter">
-                <small>Maple Books</small>
-                <strong>Your sign-in code</strong>
-                <span>Enter 482913 to finish signing in. It works for 10 minutes.</span>
-              </div>
-              <div class="slots">
-                <span style="--i: 0"><b style="--i: 0">4</b></span>
-                <span style="--i: 1"><b style="--i: 1">8</b></span>
-                <span style="--i: 2"><b style="--i: 2">2</b></span>
-                <span style="--i: 3"><b style="--i: 3">9</b></span>
-                <span style="--i: 4"><b style="--i: 4">1</b></span>
-                <span style="--i: 5"><b style="--i: 5">3</b></span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="tiles">
-          <a class="tile" href="#mailboxes">
-            <span class="muted">Mailboxes</span>
-            <strong id="tileMailboxes">–</strong>
-          </a>
-          <a class="tile" href="#pages">
-            <span class="muted">Automatic filling</span>
-            <strong id="tileAuto">–</strong>
-          </a>
-          <a class="tile" href="#pages">
-            <span class="muted">Shortcut</span>
-            <strong id="tileShortcut">–</strong>
-          </a>
-        </div>
-
-        <div class="group">
-          <h2 class="group-title">What happens to your mail</h2>
-          <ul class="rows">
-            <li>
-              <div class="setting">
-                <strong>It stays on this computer</strong>
-                <span class="muted">Sec-Mail reads it here, straight from your mail provider. There is no Sec-Mail server.</span>
-              </div>
-            </li>
-            <li>
-              <div class="setting">
-                <strong>A code only goes to the site that sent it</strong>
-                <span class="muted">If the sender is someone else, the code is shown in a card and you decide.</span>
-              </div>
-            </li>
-            <li>
-              <div class="setting">
-                <strong>Links wait for your click</strong>
-                <span class="muted">You see the address before anything opens.</span>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </section>
 
       <!-- Mailboxes -->
       <section class="tab" id="tab-mailboxes" hidden>
         <header class="tab-head with-action">
           <div>
             <h1>Mailboxes</h1>
-            <p class="muted">The inboxes your sign-in codes arrive in. <span class="whole">Sec-Mail</span> only reads; it can never send or change mail.</p>
+            <p class="muted">The inboxes your sign-in codes arrive in. <span class="whole">Sec-Mail</span> only reads.</p>
           </div>
           <button id="addMailbox" class="primary">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -132,163 +51,80 @@
         <p id="addNote" class="warn" role="alert"></p>
       </section>
 
-      <!-- Behaviour on pages -->
-      <section class="tab" id="tab-pages" hidden>
+      <!-- Everything else -->
+      <section class="tab" id="tab-settings" hidden>
         <header class="tab-head">
-          <h1>Sign-in pages</h1>
-          <p class="muted">What Sec-Mail does when a page asks for a code.</p>
+          <h1>Settings</h1>
         </header>
         <ul class="rows">
+          <li id="statusCard" aria-live="polite">
+            <div class="setting">
+              <strong id="connectionState">Checking…</strong>
+              <span class="muted" id="connectionSummary" hidden></span>
+            </div>
+            <button id="power" class="quiet" hidden></button>
+          </li>
+          <li id="helperMissing" hidden>
+            <div class="setting">
+              <strong>Finish the setup</strong>
+              <span class="muted" data-mac="Run Install.command in the Sec-Mail folder once.">Double-click <code>Install.cmd</code> in the Sec-Mail folder once.</span>
+            </div>
+          </li>
           <li>
             <label class="setting" for="autoFill">
-              <strong>Fill codes in automatically</strong>
-              <span class="muted">
-                Waits up to 3 minutes for the email while a page asks for a code, then fills it in.
-                Only for senders on the page's own domain, or ones you trusted.
-              </span>
+              <strong>Fill in codes automatically</strong>
+              <span class="muted">Only on the site that sent the code.</span>
             </label>
             <input type="checkbox" id="autoFill" class="toggle" />
           </li>
           <li>
             <label class="setting" for="autoSubmit">
-              <strong>Press the button for me</strong>
-              <span class="muted">
-                After filling in a code, also click the page's Verify or Continue button, so signing
-                in takes no clicks. Only when there is exactly one button it could be.
-              </span>
+              <strong>Press Verify for me</strong>
+              <span class="muted">Clicks the page's button after filling in.</span>
             </label>
             <input type="checkbox" id="autoSubmit" class="toggle" />
           </li>
           <li>
-            <label class="setting" for="pageButton">
-              <strong>Show the Sec-Mail button next to code fields</strong>
-              <span class="muted">Click it to get the code when nothing was filled in by itself.</span>
+            <label class="setting" for="alwaysWatch">
+              <strong>Codes for other programs</strong>
+              <span class="muted">Shows a notice when an app or game emails you a code.</span>
             </label>
-            <input type="checkbox" id="pageButton" class="toggle" />
+            <input type="checkbox" id="alwaysWatch" class="toggle" />
           </li>
-          <li>
-            <div class="setting">
-              <strong>Keyboard shortcut</strong>
-              <span class="muted" id="shortcutNote">Gets the code on the page you are on.</span>
-            </div>
-            <span id="shortcut" class="keys"></span>
-            <button id="changeShortcut" class="quiet">Change</button>
-          </li>
-        </ul>
-        <div class="group">
-          <h2 class="group-title">Sites with their own rule</h2>
-          <ul id="siteRules" class="rows"></ul>
-        </div>
-      </section>
-
-      <!-- Trusted senders -->
-      <section class="tab" id="tab-trusted" hidden>
-        <header class="tab-head">
-          <h1>Trusted senders</h1>
-          <p class="muted">
-            Some sites send their codes from another domain. Senders you allow here are filled in on
-            that site like the site's own.
-          </p>
-        </header>
-        <ul id="trusted" class="rows"></ul>
-      </section>
-
-      <!-- What Sec-Mail did -->
-      <section class="tab" id="tab-history" hidden>
-        <header class="tab-head with-action">
-          <div>
-            <h1>History</h1>
-            <p class="muted">
-              Which sites Sec-Mail helped you sign in to. It is kept in this browser only, and the
-              codes themselves are never saved.
-            </p>
-          </div>
-          <button id="clearHistory" class="quiet">Clear history</button>
-        </header>
-        <p class="muted" id="historySummary"></p>
-        <ul id="history" class="rows"></ul>
-      </section>
-
-      <!-- The service on this computer -->
-      <section class="tab" id="tab-advanced" hidden>
-        <header class="tab-head">
-          <h1>Advanced</h1>
-        </header>
-        <ul class="rows">
           <li id="autostartRow" hidden>
             <label class="setting" for="autostart">
               <strong data-mac="Start when you log in">Start with Windows</strong>
-              <span class="muted">Runs in the background, without a window.</span>
             </label>
             <input type="checkbox" id="autostart" class="toggle" />
           </li>
-          <li id="helperMissing" hidden>
+          <li id="updateRow" aria-live="polite" hidden>
             <div class="setting">
-              <strong>Finish the setup</strong>
-              <span class="muted" data-mac="Run Install.command in the Sec-Mail folder once (the README says how). After that Sec-Mail starts, stops and connects by itself.">Double-click <code>Install.cmd</code> in the Sec-Mail folder once. After that Sec-Mail starts, stops and connects by itself.</span>
+              <strong>Updates</strong>
+              <span class="muted" id="updateText"></span>
+            </div>
+            <button id="update" class="quiet">Update</button>
+          </li>
+          <li>
+            <div class="setting"><strong>Theme</strong></div>
+            <div class="segments" id="theme" role="radiogroup" aria-label="Theme">
+              <button type="button" role="radio" data-theme-choice="system">System</button>
+              <button type="button" role="radio" data-theme-choice="light">Light</button>
+              <button type="button" role="radio" data-theme-choice="dark">Dark</button>
             </div>
           </li>
         </ul>
 
-        <div class="group">
-          <h2 class="group-title">Outside the browser</h2>
-          <ul class="rows">
-            <li>
-              <label class="setting" for="alwaysWatch">
-                <strong>Show codes for other programs</strong>
-                <span class="muted" data-mac="When a desktop program or game emails you a code, a notice shows it. Copy it from the Sec-Mail icon in the menu bar. Sec-Mail then checks your mailboxes every 10 seconds, all the time.">
-                  When a desktop program or game emails you a code, a Windows notice shows it. Click the
-                  notice to copy it. Sec-Mail then checks your mailboxes every 10 seconds, all the time.
-                  With this off, Ctrl+Alt+O still types the newest code into the program you are in.
-                </span>
-              </label>
-              <input type="checkbox" id="alwaysWatch" class="toggle" />
-            </li>
-          </ul>
+        <!-- These two are only there when there is something in them. -->
+        <div class="group" id="trustedGroup" hidden>
+          <h2 class="group-title">Trusted senders</h2>
+          <ul id="trusted" class="rows"></ul>
+        </div>
+        <div class="group" id="siteRulesGroup" hidden>
+          <h2 class="group-title">Sites with their own rule</h2>
+          <ul id="siteRules" class="rows"></ul>
         </div>
 
-        <div class="group">
-          <h2 class="group-title">Is everything working?</h2>
-          <ul class="rows">
-            <li>
-              <div class="setting">
-                <strong>Check everything</strong>
-                <span class="muted">Tests the service, each mailbox, automatic filling and the shortcut.</span>
-              </div>
-              <button id="checkAll" class="quiet">Check now</button>
-            </li>
-          </ul>
-          <details id="checkFold" class="fold" hidden>
-            <summary id="checkSummary"></summary>
-            <ul id="checkResults" class="rows"></ul>
-          </details>
-        </div>
-
-        <div class="group">
-          <h2 class="group-title">Appearance and updates</h2>
-          <ul class="rows">
-            <li>
-              <div class="setting">
-                <strong>Theme</strong>
-                <span class="muted">How the Sec-Mail popup and these settings look.</span>
-              </div>
-              <div class="segments" id="theme" role="radiogroup" aria-label="Theme">
-                <button type="button" role="radio" data-theme-choice="system">System</button>
-                <button type="button" role="radio" data-theme-choice="light">Light</button>
-                <button type="button" role="radio" data-theme-choice="dark">Dark</button>
-              </div>
-            </li>
-            <li>
-              <label class="setting" for="updateCheck">
-                <strong>Tell me about new versions</strong>
-                <span class="muted">Looks at Sec-Mail's GitHub page once a day. Only the version number is fetched.</span>
-              </label>
-              <input type="checkbox" id="updateCheck" class="toggle" />
-            </li>
-          </ul>
-        </div>
-
-        <details class="group fold" id="connectionForm">
+        <details class="group fold" id="connectionForm" hidden>
           <summary><h2 class="group-title">Connect by hand</h2></summary>
           <div class="sheet">
             <p class="muted">

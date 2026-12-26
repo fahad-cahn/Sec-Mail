@@ -73,6 +73,23 @@ class FinderTests(unittest.TestCase):
         self.assertEqual(found.code, "482913")
         self.assertLess(time.time() - started, 1.0, "the code is handed over without waiting for the slow mailbox")
 
+    def test_an_older_code_is_shown_at_once_in_the_popup_only(self):
+        mail = code_mail("home", "noreply@example.com", "482913")
+        mail.received -= 300
+        self.finder.sources = [CountingSource("home", [mail])]
+        started = time.time()
+        found, _ = self.finder.find("example.com", wait=10, exclude=set(), older=True)
+        self.assertEqual(found.code, "482913")
+        self.assertLess(time.time() - started, 1.0)
+        # A page that fills in by itself still waits for a newer one first.
+        started = time.time()
+        self.finder.find("example.com", wait=2.2, exclude=set())
+        self.assertGreater(time.time() - started, 2.0)
+        # And so does the popup when the old code is from someone else.
+        started = time.time()
+        self.finder.find("other.example", wait=2.2, exclude=set(), older=True)
+        self.assertGreater(time.time() - started, 2.0)
+
     def test_nothing_is_handed_out_while_paused(self):
         self.finder.sources = [CountingSource("home", [code_mail("home", "noreply@example.com", "482913")])]
         until = self.finder.pause(60)

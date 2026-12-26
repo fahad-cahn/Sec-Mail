@@ -111,11 +111,6 @@ const only = (...names) => {
 
 (async () => {
   const site = http.createServer((req, res) => {
-    if (req.url === "/latest.json") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ version: "99.0.0" }));
-      return;
-    }
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(PAGES[req.url] ?? PAGES["/"]);
   });
@@ -192,11 +187,12 @@ const only = (...names) => {
       await sleep(350);
     };
     for (let i = 0; i < 40 && (await options.textContent("#connectionState")) === "Checking…"; i++) await sleep(250);
-    check("settings: overview says running", (await options.innerText("#connectionState")) === "Sec-Mail is running", (await options.innerText("#statusCard")).split("\n").join(" | "));
-    check("settings: overview tiles are filled in", (await options.innerText("#tileMailboxes")) === "1 connected" && (await options.innerText("#tileShortcut")).includes("Alt"), (await options.innerText(".tiles")).split("\n").join(" | "));
+    check("settings: the page opens on the mailboxes", (await options.isVisible("#addMailbox")) && !(await options.isVisible("#statusCard")));
+    await tab("settings");
+    check("settings: it says running", (await options.innerText("#connectionState")) === "Sec-Mail is running", (await options.innerText("#statusCard")).split("\n").join(" | "));
     check("settings: no start/stop button without the helper", !(await options.isVisible("#power")));
     await sleep(500);
-    await options.screenshot({ path: path.join(SHOTS, "options-overview.png") });
+    await options.screenshot({ path: path.join(SHOTS, "options-settings.png") });
 
     await tab("mailboxes");
     await options.waitForSelector("#mailboxes .avatar");
@@ -334,15 +330,14 @@ const only = (...names) => {
     for (const socket of imapSockets) socket.destroy();
     check("the mark goes away once nothing needs attention", (await worker.evaluate(() => chrome.action.getBadgeText({}))) === "");
 
-    await tab("pages");
-    check("settings: shortcut shown", (await options.locator("#shortcut kbd").count()) >= 2, (await options.innerText("#shortcut")).split("\n").join("+"));
+    await tab("settings");
     await options.click("#autoFill");
     check("settings: a switch saves at once", (await worker.evaluate(async () => (await chrome.storage.local.get("autoFill")).autoFill)) === true);
     await options.click("#autoFill");
-    await options.screenshot({ path: path.join(SHOTS, "options-pages.png") });
+    await options.screenshot({ path: path.join(SHOTS, "options-switches.png") });
 
-    await tab("advanced");
-    check("settings: without the helper, Advanced says how to finish the setup", await options.isVisible("#helperMissing"));
+    await tab("settings");
+    check("settings: without the helper, it says how to finish the setup", await options.isVisible("#helperMissing"));
     const ping = () => fetch("http://127.0.0.1:8399/v1/ping", { headers: { Authorization: "Bearer demo-token" } }).then((r) => r.json());
     await options.click("#alwaysWatch");
     for (let i = 0; i < 20 && !(await ping()).always_watch; i++) await sleep(200);
@@ -350,12 +345,6 @@ const only = (...names) => {
     await options.click("#alwaysWatch");
     for (let i = 0; i < 20 && (await ping()).always_watch; i++) await sleep(200);
     check("and off again", (await ping()).always_watch === false);
-    await options.click("#checkAll");
-    for (let i = 0; i < 40 && (await options.locator("#checkResults li").count()) < 4; i++) await sleep(300);
-    await sleep(700); // it slides open
-    const findings = (await options.innerText("#checkResults")).split("\n").filter(Boolean).join(" | ");
-    check("settings: Check everything reports each part in plain words", findings.includes("The service is running") && findings.includes("can be read") && findings.includes("The installer has not been run") && findings.includes("shortcut"), findings.slice(0, 220));
-    await options.screenshot({ path: path.join(SHOTS, "options-check.png"), fullPage: true });
     await options.click('#theme button[data-theme-choice="dark"]');
     await sleep(300);
     check("settings: choosing Dark turns the page dark", (await options.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await options.getAttribute('#theme button[data-theme-choice="dark"]', "aria-checked")) === "true");
@@ -364,22 +353,18 @@ const only = (...names) => {
     await sleep(300);
     check("settings: System goes back to following the computer", (await options.evaluate(() => document.documentElement.dataset.theme)) === undefined);
 
-    await set({ updateUrl: "http://localhost:8765/latest.json", updateCheckedAt: 0, latestVersion: "" });
+    check("settings: updates have a row of their own", (await options.isVisible("#updateRow")) && (await options.innerText("#updateText")).includes("Git"), await options.innerText("#updateRow"));
+    check("settings: Connect by hand is hidden while connected", !(await options.isVisible("#connectionForm")));
+    await set({ token: "broken", paused: true });
     await options.reload();
-    await tab("overview");
-    for (let i = 0; i < 30 && !(await options.isVisible("#updateBanner")); i++) await sleep(300);
-    check("settings: a newer version on GitHub is announced", (await options.isVisible("#updateBanner")) && (await options.innerText("#updateTitle")) === "Sec-Mail 99.0.0 is available", await options.innerText("#updateTitle").catch(() => ""));
-    await options.screenshot({ path: path.join(SHOTS, "options-update.png") });
-    await tab("advanced");
-    await options.click("#updateCheck");
-    await sleep(400);
-    await tab("overview");
-    check("settings: switching the check off removes the notice", !(await options.isVisible("#updateBanner")));
-    await tab("advanced");
-    await options.click("#updateCheck");
-    await set({ updateUrl: "http://localhost:8765/none.json", latestVersion: "" });
-    await tab("advanced");
-    check("settings: Connect by hand is folded away until it is opened", !(await options.isVisible("#token")));
+    for (let i = 0; i < 20 && (await options.textContent("#connectionState")) !== "Sec-Mail is stopped"; i++) await sleep(300);
+    await tab("settings");
+    check("settings: and while Sec-Mail is stopped on purpose", (await options.textContent("#connectionState")) === "Sec-Mail is stopped" && !(await options.isVisible("#connectionForm")));
+    await set({ paused: false });
+    await options.reload();
+    await tab("settings");
+    for (let i = 0; i < 20 && !(await options.isVisible("#connectionForm")); i++) await sleep(300);
+    check("settings: it shows, folded, when connecting fails", (await options.isVisible("#connectionForm")) && !(await options.isVisible("#token")));
     await options.click("#connectionForm > summary");
     await sleep(700); // it slides open
     await options.fill("#token", "wrong");
@@ -390,6 +375,7 @@ const only = (...names) => {
     await options.click("#save");
     for (let i = 0; i < 20 && (await options.textContent("#connectionState")) !== "Sec-Mail is running"; i++) await sleep(300);
     check("settings: the right token connects again", (await options.textContent("#connectionState")) === "Sec-Mail is running");
+    check("settings: Connect by hand goes away again once connected", !(await options.isVisible("#connectionForm")));
 
     // --- Auto-fill off: nothing happens until asked
     only("site.eml");
@@ -409,6 +395,11 @@ const only = (...names) => {
     only("site.eml");
     page = await open("http://localhost:8765/");
     check("auto-fill fills a fresh code from a matching sender", await filledWith(page, "640915"));
+    await page.fill("#one", "");
+    await sleep(2500);
+    check("a deleted code is not typed in again by itself", (await page.inputValue("#one")) === "");
+    await shortcut("http://localhost:8765/");
+    check("but it is when asked", await filledWith(page, "640915", 4000));
     await page.reload();
     await sleep(3000);
     check("auto-fill does not reuse a code after reload", (await page.inputValue("#one")) === "");
@@ -603,13 +594,13 @@ const only = (...names) => {
     check("but it is filled in when asked", await filledWith(page, "640915"));
     await page.close();
     await options.bringToFront();
-    await tab("pages");
+    await tab("settings");
     await sleep(400);
     const ruleList = (await options.innerText("#siteRules")).split("\n").join(" | ");
     check("settings lists the site's rule", ruleList.includes("localhost") && ruleList.includes("Always asks"), ruleList);
     await options.click("#siteRules button");
     await sleep(400);
-    check("and can put it back to automatic", (await options.innerText("#siteRules")).includes("None") && Object.keys((await worker.evaluate(() => chrome.storage.local.get("siteRules"))).siteRules).length === 0);
+    check("and can put it back to automatic", !(await options.isVisible("#siteRulesGroup")) && Object.keys((await worker.evaluate(() => chrome.storage.local.get("siteRules"))).siteRules).length === 0);
 
     // --- Pause for an hour
     const service = (route, method = "GET") =>
@@ -625,7 +616,7 @@ const only = (...names) => {
     await page.close();
     await options.bringToFront();
     await options.reload();
-    await tab("overview");
+    await tab("settings");
     for (let i = 0; i < 30 && (await options.textContent("#connectionState")) !== "Sec-Mail is paused"; i++) await sleep(300);
     check("settings say it is paused and offer Resume", (await options.innerText("#connectionState")) === "Sec-Mail is paused" && (await options.innerText("#power")) === "Resume", (await options.innerText("#statusCard")).split("\n").join(" | "));
     await options.screenshot({ path: path.join(SHOTS, "options-paused.png") });
@@ -656,15 +647,14 @@ const only = (...names) => {
     await page.reload();
     check("a trusted sender is filled in", await filledWith(page, "640915"));
     await options.bringToFront();
-    await tab("trusted");
+    await tab("settings");
     await options.waitForSelector("#trusted button");
     const trustedText = (await options.innerText("#trusted")).split("\n").join(" | ");
     check("settings lists the trusted sender", trustedText.includes("localhost") && trustedText.includes("127.0.0.1"), trustedText);
     await options.screenshot({ path: path.join(SHOTS, "options-trusted.png"), fullPage: true });
     await options.click("#trusted button");
-    await options.waitForSelector("#trusted .empty");
-    check("and can remove it", (await options.innerText("#trusted")).includes("None yet"));
-    await page.bringToFront();
+    await sleep(800);
+    check("and can remove it", !(await options.isVisible("#trustedGroup")));
 
     // --- Popup "Fill in" goes through the background worker
     const viaPopup = await options.evaluate(async () => {
@@ -702,42 +692,33 @@ const only = (...names) => {
     await popup.reload();
     await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 });
     await popup.waitForSelector("#recent:not([hidden])", { timeout: 8000 }).catch(() => {});
-    check("popup lists the earlier code", /\d{6}/.test(await popup.innerText("#recentList").catch(() => "")), (await popup.innerText("#recentList").catch(() => "")).split("\n").join(" "));
-    check("popup: an earlier verify link can be opened or copied", /Copy link/.test(await popup.innerText("#recentList")) && /Verify/.test(await popup.innerText("#recentList")));
+    check("popup lists the earlier email, a code or a link", /\d{6}|Verify/.test(await popup.innerText("#recentList").catch(() => "")), (await popup.innerText("#recentList").catch(() => "")).split("\n").join(" "));
+    if (/Verify/.test(await popup.innerText("#recentList"))) check("popup: an earlier verify link can be opened or copied", /Copy link/.test(await popup.innerText("#recentList")) && /Verify/.test(await popup.innerText("#recentList")));
     check("popup: no status line while everything works", !(await popup.isVisible("#service")));
     check("popup shows a code", /^\d{6}$/.test(await popup.textContent("#code")), `${await popup.textContent("#code")} | ${await popup.innerText("#fromName")} | ${await popup.innerText("#note")}`);
     await popup.screenshot({ path: path.join(SHOTS, "popup-code.png") });
     const first = await popup.textContent("#code");
-    await popup.click("#again");
-    for (let i = 0; i < 80; i++) {
-      if ((await popup.isVisible("#result")) && (await popup.textContent("#code")) !== first) break;
-      await sleep(500);
-    }
-    check("'Next' moves to the other code", (await popup.textContent("#code")) !== first, await popup.textContent("#code"));
+    check("popup: only one earlier email is listed", (await popup.locator("#recentList li").count()) === 1);
+    await sleep(1500);
+    check("popup: the code stays while a newer one is looked for", (await popup.isVisible("#code")) && (await popup.textContent("#code")) === first);
+    const newer = path.join(MAIL, "newer.eml");
+    fs.writeFileSync(newer, fs.readFileSync(path.join(MAIL, "site.eml"), "utf8").replace("640 915", "750 826").replace(/^Message-ID:.*$/im, "Message-ID: <newer@test>"));
+    for (let i = 0; i < 60 && (await popup.textContent("#code")) === first; i++) await sleep(500);
+    check("popup: a new code takes its place", (await popup.textContent("#code")) === "750826", await popup.textContent("#code"));
+    for (let i = 0; i < 20 && !(await popup.innerText("#recentList")).includes(first); i++) await sleep(300);
+    check("popup: and the old one moves to Earlier", (await popup.innerText("#recentList")).includes(first));
+    fs.unlinkSync(newer);
+    await sleep(1500);
 
-    // --- The popup's Pause, Resume and Report a problem
-    await popup.click("#pauseHour");
+    // --- Paused from the icon near the clock
+    await fetch("http://127.0.0.1:8399/v1/pause?minutes=60", { method: "POST", headers: { Authorization: "Bearer demo-token" } });
+    await popup.reload();
     await popup.waitForSelector("#resume:not([hidden])", { timeout: 10000 });
-    check("popup: Pause for an hour shows when it ends and offers Resume", (await popup.innerText("#problem")).includes("Sec-Mail is paused") && /\d\d:\d\d/.test(await popup.innerText("#problemText")), (await popup.innerText("#problem")).split("\n").join(" | "));
+    check("popup: while paused it says until when and offers Resume", (await popup.innerText("#problem")).includes("Sec-Mail is paused") && /\d\d:\d\d/.test(await popup.innerText("#problemText")), (await popup.innerText("#problem")).split("\n").join(" | "));
     await popup.screenshot({ path: path.join(SHOTS, "popup-paused.png") });
     await popup.click("#resume");
     await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 }).catch(() => {});
     check("popup: Resume brings the code back", await popup.isVisible("#result"));
-
-    await popup.evaluate(() => {
-      window.copied = "";
-      const real = navigator.clipboard.writeText.bind(navigator.clipboard);
-      navigator.clipboard.writeText = (written) => {
-        window.copied = written;
-        return real(written);
-      };
-    });
-    await popup.click("#report");
-    for (let i = 0; i < 30 && !(await popup.evaluate(() => window.copied)); i++) await sleep(300);
-    const report = await popup.evaluate(() => window.copied);
-    check("popup: Report a problem copies a summary", report.includes("Sec-Mail problem report") && report.includes("Mailbox 1: eml_dir, working") && /Emails with a code or link in the last 10 minutes: [1-9]/.test(report), report.split("\n").slice(0, 3).join(" | "));
-    check("the report holds no code, no email address and no email text", !/640915|111222/.test(report) && !report.includes("@") && !/verification code|Confirm your sign-in|Your login code/i.test(report));
-    check("popup: the button then leads to GitHub", (await popup.innerText("#report")).includes("Open GitHub"));
 
     // --- No code found: the emails themselves are shown
     await fresh();
@@ -784,16 +765,6 @@ const only = (...names) => {
     check("welcome: without one it asks for a mailbox", (await welcome.getAttribute("#stepService", "data-state")) === "done" && (await welcome.getAttribute("#stepMailbox", "data-state")) === "waiting" && (await welcome.isEnabled("#mailboxAction")), (await welcome.innerText(".guide")).split("\n").join(" | "));
     await welcome.close();
 
-    // --- History
-    await options.bringToFront();
-    await tab("history");
-    await sleep(500);
-    const past = (await options.innerText("#history")).split("\n").join(" | ");
-    check("history lists the sites Sec-Mail helped with, without the codes", past.includes("localhost") && past.includes("Filled in") && !/640915|111222/.test(past) && !past.includes("practice"), (await options.innerText("#historySummary")) + " || " + past.slice(0, 160));
-    await options.screenshot({ path: path.join(SHOTS, "options-history.png") });
-    await options.click("#clearHistory");
-    await sleep(400);
-    check("history can be cleared", (await options.innerText("#history")).includes("Nothing yet"));
 
     // --- Removing a mailbox takes two clicks (this is last: it empties the demo setup)
     await set({ address: "http://127.0.0.1:8399" });

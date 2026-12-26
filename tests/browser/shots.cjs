@@ -44,45 +44,26 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
     };
     const shot = (tab, name, more = {}) => tab.screenshot({ path: path.join(SHOTS, `${SCHEME}-${name}.png`), ...more });
 
-    const popup = await open("popup.html", 360, 560);
+    const popup = await open("popup.html", 320, 420);
     await shot(popup, "popup-waiting");
     await popup.waitForSelector("#result:not([hidden])", { timeout: 20000 });
     await sleep(250);
     await shot(popup, "popup-landing");
     await sleep(2500);
     await shot(popup, "popup");
-    await popup.evaluate(() => (document.getElementById("siteRow").hidden = false));
-    await popup.click("#siteRule");
-    await sleep(120);
-    await shot(popup, "popup-menu-moving");
-    await sleep(900);
-    await shot(popup, "popup-menu");
 
     const settings = await open("options.html", 1280, 860);
     await sleep(900);
-    await shot(settings, "overview-moving");
+    await shot(settings, "start-moving");
     await sleep(2500);
-    await shot(settings, "overview", { fullPage: true });
-    const levels = await settings.evaluate(() => {
-      const button = document.getElementById("power");
-      button.hidden = false;
-      button.textContent = "Stop";
-      const middle = (element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
-      return [middle(button), middle(document.querySelector(".slots span:nth-child(3)"))].map(Math.round);
-    });
-    await shot(settings, "overview-stop");
-    console.log(`Stop button and code boxes, middle: ${levels.join(" and ")}`);
-    for (const tab of ["mailboxes", "pages", "trusted", "history", "advanced"]) {
+    await shot(settings, "start", { fullPage: true });
+    for (const tab of ["mailboxes", "settings"]) {
       await settings.evaluate((name) => (location.hash = name), tab);
       await sleep(1300);
-      if (tab === "advanced") {
-        await settings.click("#checkAll");
-        await sleep(2500);
-      }
       await shot(settings, tab, { fullPage: true });
     }
     await settings.setViewportSize({ width: 420, height: 800 });
-    await settings.evaluate(() => (location.hash = "overview"));
+    await settings.evaluate(() => (location.hash = "settings"));
     await sleep(1800);
     await shot(settings, "narrow", { fullPage: true });
     await settings.setViewportSize({ width: 1280, height: 860 });

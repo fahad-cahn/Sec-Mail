@@ -2,6 +2,36 @@
 
 The newest version is at the top.
 
+## 2.0.0
+
+- **Sec-Mail updates itself.** It looks for a new version once a day and installs it. The
+  settings have an **Update** button to do it right away. A version goes out only after its
+  tests passed on GitHub, is tried first, and is taken back if it does not start. This works
+  when Sec-Mail was installed with Git. The old notice could not see a private repository.
+- **The settings are two pages now**, Mailboxes and Settings, instead of six. Gone are the
+  Overview, "Check everything", the shortcut row and the switches for the button and for
+  new versions. Trusted senders and sites with their own rule show only when there are any.
+- Sec-Mail no longer keeps a history of the sites it helped with.
+- "Connect by hand" is hidden while Sec-Mail is connected. It shows under Settings
+  only when connecting fails.
+- The popup is clearer while it waits: a light walks along the code boxes, and the ring
+  round the envelope shows how much of the 30 seconds is left.
+- The popup has no "Copy" and "Next" buttons any more. A click on the code copies it
+  and types it into the page, so "Fill in on this page" is gone too. The popup keeps
+  looking for a newer code as long as it is open. A new one takes the place of the old
+  one, which moves to "Earlier". Only the last earlier one is listed.
+- The popup shows a code that is a few minutes old at once. It used to say "Waiting" for
+  30 seconds first.
+- Deleted the code? A click on the button next to the box types it in again. With the code
+  still in the box, a click waits for a new one, as before.
+- The button reacts at once, also while Sec-Mail is already waiting for the email. When no
+  email comes, no card says so any more; it still does when something is wrong.
+- "On this site", "Pause for an hour" and "Report a problem" are gone from the popup.
+  Pausing is still in the icon near the clock.
+- The popup shows which mailbox a code came to with its icon and name.
+- The popup is smaller and quieter: no site name, "Matches this site", "Copied" or "Code field found".
+  It still warns when a code comes from a different sender.
+
 ## 1.5.7
 
 - **Mailcode is now called Sec-Mail.** Your mailboxes, settings and history stay as

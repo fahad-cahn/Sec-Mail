@@ -575,9 +575,11 @@
   let anchor = null; // the element the button sits beside
   let busy = false; // a request the user asked for is running
   let watching = false; // a background wait for the email is running
-  let wantedNow = false; // the user asked while a background wait was running
+  let round = 0; // goes up with every search, so an older one knows that it was replaced
   const watched = new WeakSet(); // code fields a wait was already started for
   const wordingWatched = new Set(); // page addresses a wait was started for by their wording
+  const given = []; // emails whose code was typed in on this page
+  let lastCode = ""; // and the code typed in last
   const skipped = []; // emails the background wait already looked at and passed over
 
   // The boxes that sit in one line with `field` and look like it: a code
@@ -674,6 +676,10 @@
 
     if (delivery.kind === "code") {
       const filled = fillCode(delivery.code);
+      if (filled) {
+        lastCode = delivery.code;
+        if (delivery.key) given.push(delivery.key);
+      }
       if (filled && settings.autoSubmit) {
         // A moment later, so the page has taken the code in (and spread it over its boxes).
         setTimeout(() => lastFilled?.isConnected && pressButton(lastFilled), 600);
@@ -761,7 +767,9 @@
       });
       setState("");
     } else if (delivery.kind === "none") {
-      card({ title: "No code", detail: delivery.text, tone: "warn", seconds: 10 });
+      // That no email came needs no card; what the user can do something about does.
+      if (delivery.quiet) hideCard();
+      else card({ title: "No code", detail: delivery.text, tone: "warn", seconds: 10 });
       setState("failed");
     } else {
       setState("");
@@ -779,18 +787,24 @@
   // The user asked: by the button, the shortcut or the popup.
   async function grab() {
     if (busy) return;
-    if (watching) {
-      // The background wait is mid-request; it hands over as soon as it returns.
-      wantedNow = true;
-      setState("busy");
-      showLooking();
-      return;
-    }
+    // A background wait may be in the middle of a request: from here on its answer is ignored.
+    round++;
+    watching = false;
     busy = true;
     setState("busy");
     showLooking();
     try {
-      const delivery = await chrome.runtime.sendMessage({ type: "mailcode-grab", auto: false, to: addressOnPage() });
+      // A code that was deleted again is typed in once more. With the code still
+      // there, a click means it did not work: then a new one is waited for.
+      const target = findField();
+      const typed = target ? (target.boxes ?? rowOf(target.field)).map((el) => el.value).join("") : "";
+      const delivery = await chrome.runtime.sendMessage({
+        type: "mailcode-grab",
+        auto: false,
+        to: addressOnPage(),
+        again: Boolean(target) && (typed === "" || typed !== lastCode),
+        given,
+      });
       apply(delivery ?? { kind: "none", text: "Sec-Mail did not answer." });
     } catch {
       // The extension was reloaded or removed while this page stayed open.
@@ -805,14 +819,11 @@
   async function watch() {
     if (watching || busy) return;
     watching = true;
+    const mine = ++round;
     const started = Date.now();
-    let handOver = false;
     try {
       while (alive() && Date.now() - started < WATCH_MS && settings.autoFill && settings.token) {
-        if (wantedNow) {
-          handOver = true;
-          break;
-        }
+        if (mine !== round) return; // the user asked, which took over
         if (document.visibilityState !== "visible") {
           await sleep(1500);
           continue;
@@ -829,25 +840,23 @@
           watching: Math.round((Date.now() - started) / 1000),
           skip: skipped,
         });
+        if (mine !== round) return;
         if (delivery?.stop) break; // paused, or switched off for this site
         if (!delivery || delivery.kind === "silent") {
           if (delivery?.skip) skipped.push(delivery.skip);
           await sleep(delivery?.retryIn ?? 300);
           continue;
         }
-        wantedNow = false;
         apply(delivery);
         return;
       }
     } catch {
       // The extension was reloaded; stay quiet.
     } finally {
-      watching = false;
-      if (ui("button").dataset.state === "watching") setState("");
-    }
-    if (handOver || wantedNow) {
-      wantedNow = false;
-      grab();
+      if (mine === round) {
+        watching = false;
+        if (ui("button").dataset.state === "watching") setState("");
+      }
     }
   }
 
@@ -865,24 +874,6 @@
     } else if (message?.type === "mailcode-status") {
       // For the popup: what Sec-Mail sees on this page.
       reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching, address: addressOnPage() });
-    } else if (message?.type === "mailcode-diagnose") {
-      // For "Report a problem": what the page looks like to Sec-Mail. No text
-      // from the page, no values, nothing that says who the user is.
-      const inputs = allInputs().filter(usable);
-      const found = findField();
-      reply({
-        textBoxes: inputs.length,
-        oneCharacterBoxes: inputs.filter((el) => el.maxLength === 1).length,
-        markedAsOneTimeCode: inputs.some((el) => el.autocomplete === "one-time-code"),
-        fieldFound: Boolean(found),
-        fieldIsRow: Boolean(found?.boxes) || (found ? rowOf(found.field).length > 1 : false),
-        pageAsksForCode: pageAsksForCode(),
-        pageIsShort: (document.body?.innerText ?? "").length <= SHORT_PAGE,
-        insideFrame: window.top !== window,
-        frames: document.querySelectorAll("iframe").length,
-        waiting: watching,
-        pageNamesAnAddress: Boolean(addressOnPage()),
-      });
     }
   });
 

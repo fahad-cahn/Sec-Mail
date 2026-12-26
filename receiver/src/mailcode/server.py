@@ -35,6 +35,7 @@ from mailcode.accounts import AccountError, SignIns, add_with_password, label_of
 from mailcode.accounts import remove as remove_account
 from mailcode.finder import Finder, readable
 from mailcode import updates
+from mailcode.updater import Trouble, Updater
 
 MAX_WAIT = 60
 log = logging.getLogger("mailcode")
@@ -160,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             except AccountError as error:
                 self._send(409, {"error": str(error)})
         elif url.path == "/v1/pause":
-            # "Pause for an hour", from the popup, the settings or the tray icon. 0 minutes resumes.
+            # "Pause for an hour", from the tray icon. 0 minutes resumes.
             try:
                 minutes = min(max(float(parse_qs(url.query).get("minutes", ["60"])[0]), 0), 24 * 60)
             except ValueError:
@@ -173,6 +174,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.finder.config["always_watch"] = wanted == "1"
                 settings.save(self.finder.config)
             self._send(200, {"always_watch": bool(self.finder.config.get("always_watch"))})
+        elif url.path == "/v1/update":
+            # "Update" in the settings; the page then watches /v1/status.
+            try:
+                if self.finder.paused:
+                    raise Trouble("Sec-Mail is paused. Resume it first.")
+                self.updater.start()
+                self._send(202, {"started": True})
+            except Trouble as trouble:
+                self._send(409, {"error": str(trouble)})
         elif url.path == "/v1/shutdown":
             # Leave a note that this stop was asked for, so the icon near the
             # clock does not take it for a crash and start the service again.
@@ -249,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                     },
                     "signin": self.signins.state,
                     "always_watch": bool(config.get("always_watch")),
+                    "update": self.updater.state,
                     "paused_until": self.finder.paused_until if self.finder.paused else 0,
                 },
             )
@@ -309,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
         outside = bool(query.get("outside"))
         if outside:
             exclude |= self.finder.handed - set(query.get("again", []))
-        found, problems = self.finder.find(site, wait, exclude, to, codes_only=outside)
+        found, problems = self.finder.find(site, wait, exclude, to, codes_only=outside, older=bool(query.get("older")))
         if not found:
             paused = self.finder.paused_until if self.finder.paused else 0
             self._send(200, {"code": None, "link": None, "problems": problems, "paused_until": paused})
@@ -342,6 +353,7 @@ class Server(ThreadingHTTPServer):
 def make_server(config: dict) -> ThreadingHTTPServer:
     Handler.finder = Finder(config)
     Handler.signins = SignIns(config, on_change=Handler.finder.reload)
+    Handler.updater = Updater(may_restart)
     Handler.token = config["token"]
     try:
         # install.ps1 writes down which extension the helper may talk to; hold the service to the same one.
@@ -394,6 +406,7 @@ def main() -> None:
                 Handler.finder.wake(30, waiting=False)
 
     threading.Thread(target=keep_watching, daemon=True).start()
+    threading.Thread(target=Handler.updater.watch, daemon=True).start()
     newer = updates.Watcher("mailcode.server")
     restarting = threading.Event()
 
@@ -421,7 +434,7 @@ def main() -> None:
     # A stop that was asked for in the same moment wins.
     if restarting.is_set() and not (settings.DATA_DIR / "stopped").exists():
         log.info("A newer version is in the folder: restarting.")
-        updates.start("mailcode.server")
+        Handler.updater.make_sure(updates.start("mailcode.server"), config["port"])
 
 
 if __name__ == "__main__":

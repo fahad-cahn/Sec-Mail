@@ -40,6 +40,7 @@ $demoConfig = @{ port = $port; token = 'demo-token'; accounts = @(@{ name = 'dem
 
 $env:MAILCODE_DATA       = "$work\data"
 $env:MAILCODE_TEST_MAIL  = "$work\mail"
+$env:MAILCODE_TRIAL      = '1'  # a test never updates this folder
 $env:MAILCODE_TEST_SHOTS = "$work\shots"
 $demo = Start-Process -FilePath $python -ArgumentList '-m', 'mailcode.server' -WorkingDirectory (Join-Path $root 'receiver') `
     -WindowStyle Hidden -PassThru -RedirectStandardError "$work\server.log"
@@ -51,7 +52,7 @@ try {
 } finally {
     Pop-Location
     Stop-Demo
-    Remove-Item Env:\MAILCODE_DATA, Env:\MAILCODE_TEST_MAIL, Env:\MAILCODE_TEST_SHOTS -ErrorAction SilentlyContinue
+    Remove-Item Env:\MAILCODE_DATA, Env:\MAILCODE_TRIAL, Env:\MAILCODE_TEST_MAIL, Env:\MAILCODE_TEST_SHOTS -ErrorAction SilentlyContinue
 }
 "Screenshots: $work\shots"
 exit $code

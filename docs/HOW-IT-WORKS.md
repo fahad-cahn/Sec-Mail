@@ -14,8 +14,7 @@ There are three parts, all on your computer:
 | The tray icon | The purple icon near the clock. Shows whether the service is running, with Start, Stop and Settings. |
 
 Nothing is sent to any server other than your mail provider (to read your own
-mail), plus one look a day at GitHub for the newest version number if you leave
-that on. The service keeps codes in memory only and stores no email. It
+mail), plus one look a day at GitHub for a new version of Sec-Mail. The service keeps codes in memory only and stores no email. It
 remembers which mailbox each site's codes arrive in, so while you wait for a
 code it mostly reads just that mailbox.
 
@@ -82,16 +81,16 @@ Your own Azure app can be used the same way with
 - Mailbox access is read-only for the Google and Microsoft sign-ins (`gmail.readonly`, `Mail.Read`). A mailbox added with an app password is opened read-only too, but the password itself would allow more, so it is saved encrypted with Windows' own protection for your user account. The Google and Microsoft sign-ins are saved the same way.
 - Everything private is in `receiver/data/` (never uploaded): the token and the mailbox sign-ins. A program running as you can still have Windows decrypt them, so keep the folder on your own computer.
 - A verify link is never opened by itself, and one from a sender that is not the page's own site (or a sender you trusted) is only offered when you ask for it.
-- **Press the button for me** is off unless you switch it on. It clicks only after a code from the page's own site was filled in, only a button whose words mean verify or continue, and only when there is exactly one such button; never Resend, Cancel or Back. It never clicks on a bank's or payment company's site, or on a page that says it pays or transfers money (a best effort, by the site's name and the page's words).
+- **Press Verify for me** is off unless you switch it on. It clicks only after a code from the page's own site was filled in, only a button whose words mean verify or continue, and only when there is exactly one such button; never Resend, Cancel or Back. It never clicks on a bank's or payment company's site, or on a page that says it pays or transfers money (a best effort, by the site's name and the page's words).
 - Problems are written to `receiver/data/mailcode.log`; codes, email text and site names are never logged.
 - To take access back: remove the mailbox in the settings. For Outlook also Microsoft account → Privacy → Apps and services; for Gmail delete the app password in your Google account.
 
 ## Limits
 
 - Finding the code is pattern matching (`receiver/src/mailcode/extract.py`). It handles digits, letters and mixed codes, but unusual emails can be missed; then no code is shown, and the popup lists the emails of the last 10 minutes so you can copy it by hand.
-- Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting. Both are settings in `receiver/data/config.json`.
+- Codes older than 10 minutes are never returned. A code older than 3 minutes is only returned when nothing newer arrives while waiting; the popup shows one from the open site at once, and keeps looking. Both are settings in `receiver/data/config.json`.
 - A code box inside an embedded frame is filled when the email comes from the frame's own site. In a frame Sec-Mail needs a real code box; it does not go by the page's wording there.
-- **Show codes for other programs** needs the icon near the clock to be running, and makes Sec-Mail look at your mailboxes every 10 seconds all day instead of only when a page asks.
+- **Codes for other programs** needs the icon near the clock to be running, and makes Sec-Mail look at your mailboxes every 10 seconds all day instead of only when a page asks.
 - **Restarting after an update** goes by the version number in `receiver/pyproject.toml` and takes up to a minute. It waits while a page wants a code, a sign-in is open or Sec-Mail is paused. The menu-bar icon on a Mac does not restart itself.
 - **Ctrl+Alt+O** (type the newest code into a program) is Windows only and needs the icon near the clock. Sec-Mail cannot check that a program belongs to the sender, as it does for a website, so the notice names the sender and Enter is left to you. A code a web page was already given is not typed. Programs that run as administrator do not accept it; click the notice to copy the code instead.
 - Windows and macOS; Chrome, Edge, Firefox and Zen. Other browsers built on Chrome or Firefox should work but are not tested. Not Safari.
@@ -152,9 +151,20 @@ browser built on Firefox.
 
 ## Staying up to date
 
-Download the new ZIP, unzip it over the same folder, and run `Install.cmd`
-(on a Mac, `Install.command`) again. The extension notices the newer files and reloads itself within a
-minute; your mailboxes and settings are kept.
+Sec-Mail does this itself (`receiver/src/mailcode/updater.py`):
+
+1. A push to `main` runs the tests on GitHub. When they pass, GitHub moves the `ready`
+   branch to that version. Raise the version in `extension/manifest.json` and
+   `receiver/pyproject.toml` with every change, or nothing restarts.
+2. Once a day, or when **Update** is clicked, the service fetches `ready` with Git, using
+   the GitHub sign-in on this computer. After trouble it tries again in an hour.
+3. It starts the new version from a temporary folder first. Only if that works are the
+   files changed, and never while a page waits for a code or files were changed by hand.
+4. The service, the icon and the extension restart themselves. If the new service does not
+   answer within a minute, the old version comes back.
+
+It does not run the installer again. A change to what the installer sets up still needs
+that by hand. A folder that came from a ZIP cannot update itself.
 
 ## Uninstalling
 

@@ -4,22 +4,16 @@ import {
   addMailboxWithPassword,
   nameMailbox,
   cancelSignIn,
-  checkForUpdate,
   checkProblems,
-  clearHistory,
-  DOWNLOAD_PAGE,
-  getHistory,
   getSettings,
   getStatus,
-  newerVersion,
   clock,
   pause,
+  providerOf,
   setAlwaysWatch,
   setSiteRule,
   siteRules,
-  FIREFOX,
   helper,
-  INSTALLER,
   onMac,
   removeMailbox,
   setAutostart,
@@ -27,6 +21,7 @@ import {
   stopService,
   trustedSenders,
   untrustSender,
+  update,
   passing,
   updateIfChanged,
 } from "./lib.js";
@@ -54,15 +49,13 @@ function toast(text) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 2000);
 }
 
-// ---- The sections, one at a time ---------------------------------------------
+// ---- The two pages, one at a time -------------------------------------------
 
-const TABS = ["overview", "mailboxes", "pages", "trusted", "history", "advanced"];
+const TABS = ["mailboxes", "settings"];
 function showTab(name) {
-  const tab = TABS.includes(name) ? name : "overview";
+  // Links from before there were two pages (#advanced, #pages) lead to the settings.
+  const tab = !name || name === "mailboxes" ? "mailboxes" : "settings";
   for (const each of TABS) $(`tab-${each}`).hidden = each !== tab;
-  if (tab === "history") showHistory();
-  // The results of an earlier check are old news on the next visit.
-  if (tab !== "advanced") $("checkFold").hidden = true;
   for (const link of document.querySelectorAll(".nav a")) {
     const current = link.dataset.tab === tab;
     link.classList.toggle("current", current);
@@ -131,30 +124,24 @@ let running = false;
 let canAdd = { gmail: false, outlook: false };
 
 function showState(kind, title, summary) {
-  $("statusCard").className = `status ${kind}`;
   // Only when it changed: this runs every few seconds.
   if ($("connectionState").textContent !== title) words($("connectionState"), title);
   $("connectionSummary").textContent = summary;
   // Only said when there is something to do or to know.
-  $("statusLine").hidden = !summary || kind === "running";
-  // The corner of the sidebar stays quiet while all is well, and only speaks up when it is not.
+  $("connectionSummary").hidden = !summary || kind === "running";
+  // The top corner stays quiet while all is well, and only speaks up when it is not.
   $("sideState").hidden = kind !== "stopped";
   $("sideState").textContent = pausedUntil ? "Paused" : running ? "Needs attention" : "Not running";
   $("sideState").className = "state caution";
   // Start and Stop need the helper; without it only the status is shown.
   $("power").hidden = (!hasHelper && !pausedUntil) || kind === "checking";
   $("power").textContent = pausedUntil ? "Resume" : running ? "Stop" : "Start";
-  $("power").className = running && !pausedUntil ? "" : "primary";
+  $("power").className = running && !pausedUntil ? "quiet" : "primary quiet";
 }
 
 // Gmail's or Outlook's logo, also for one added with an app password; a letter for the rest.
 function mailboxIcon(shownName, kind, host = "") {
-  const provider =
-    kind === "gmail" || /(^|\.)(gmail|googlemail)\.com$/.test(host)
-      ? "gmail"
-      : kind === "outlook" || /(^|\.)(outlook|office365)\.com$/.test(host)
-        ? "outlook"
-        : "";
+  const provider = providerOf(kind, host);
   if (!provider) return avatarFor(shownName);
   const icon = element("span", "avatar logo");
   const image = element("img");
@@ -231,7 +218,6 @@ function showMailboxes(status) {
   $("mailboxCount").hidden = !names.length;
   $("mailboxCount").textContent = names.length;
   markPlaces();
-  $("tileMailboxes").textContent = names.length ? `${names.length} connected` : "None yet";
   if (!names.length) {
     $("mailboxes").replaceChildren(
       emptyRow("No mailbox yet", 'Click "Add mailbox" and choose where your sign-in codes arrive.'),
@@ -327,20 +313,24 @@ async function check(withHelper = true) {
     showMailboxes(status);
     checkProblems(); // keep the mark on the toolbar icon in step with what is shown here
     $("signingIn").hidden = !status.signin?.running;
+    showUpdate(status.update);
+    $("connectionForm").hidden = true; // connected: nothing to type here
     $("formMessage").textContent = "";
     return status;
   } catch (error) {
     running = false;
     shownMailboxes = "";
+    showUpdate(null);
     const stopped = (await getSettings()).paused;
     showState(
       "stopped",
       stopped ? "Sec-Mail is stopped" : hasHelper ? "Sec-Mail is not running" : "Not connected",
       stopped ? "No codes are fetched until you start it again." : error.message,
     );
+    // Only offered when connecting fails, not when Sec-Mail was stopped on purpose.
+    $("connectionForm").hidden = Boolean(stopped);
     $("mailboxCount").hidden = true;
-    $("tileMailboxes").textContent = "–";
-    $("mailboxes").replaceChildren(emptyRow("Not available", "Mailboxes show here once Sec-Mail is running."));
+    $("mailboxes").replaceChildren(emptyRow("Not available", "Mailboxes show here once Sec-Mail is running. Start it under Settings."));
     $("formMessage").textContent = error.message;
     $("formMessage").className = "warn";
     return null;
@@ -493,13 +483,12 @@ $("reveal").addEventListener("click", () => {
   $("reveal").setAttribute("aria-pressed", String(hidden));
 });
 
-// ---- Sign-in pages ---------------------------------------------------------------
+// ---- Filling in ---------------------------------------------------------------
 
 // The switches save as soon as they are flipped.
-for (const name of ["pageButton", "autoFill", "autoSubmit"]) {
+for (const name of ["autoFill", "autoSubmit"]) {
   $(name).addEventListener("change", async () => {
     await chrome.storage.local.set({ [name]: $(name).checked });
-    $("tileAuto").textContent = $("autoFill").checked ? "On" : "Off";
     toast("Saved");
   });
 }
@@ -508,12 +497,7 @@ async function showTrusted() {
   const rows = Object.entries(await trustedSenders()).flatMap(([site, senders]) =>
     senders.map((sender) => [site, sender]),
   );
-  if (!rows.length) {
-    $("trusted").replaceChildren(
-      emptyRow("None yet", 'When a code comes from another domain, the card on the page offers "Always fill from … here".'),
-    );
-    return;
-  }
+  $("trustedGroup").hidden = !rows.length;
   $("trusted").replaceChildren(
     ...rows.map(([site, sender]) => {
       const row = element("li");
@@ -533,26 +517,8 @@ async function showTrusted() {
 }
 chrome.storage.onChanged.addListener((changes) => changes.trustedSenders && showTrusted());
 
-async function showShortcut() {
-  const commands = await chrome.commands.getAll();
-  const keys = commands.find((command) => command.name === "grab-code")?.shortcut;
-  $("tileShortcut").textContent = keys || "Not set";
-  if (keys) {
-    $("shortcut").replaceChildren(...keys.split("+").map((key) => element("kbd", "", key)));
-  } else {
-    $("shortcut").replaceChildren(element("span", "pill caution", "Not set"));
-    $("shortcutNote").textContent = "The browser left it empty because another extension uses the keys. Choose your own.";
-  }
-}
-$("changeShortcut").addEventListener("click", () => {
-  if (!FIREFOX) return chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
-  // Firefox does not let an extension open its own pages. Newer ones have a call for exactly this.
-  if (chrome.commands.openShortcutSettings) return chrome.commands.openShortcutSettings();
-  $("shortcutNote").textContent = "Open the Add-ons page (Ctrl+Shift+A), click the gear at the top, then Manage Extension Shortcuts.";
-});
 // Coming back to this tab, show what changed meanwhile.
 window.addEventListener("focus", () => {
-  showShortcut();
   if (!$("addDialog").open) check();
 });
 // While the page is open and in front, keep the mailbox list current: a
@@ -561,7 +527,7 @@ setInterval(() => {
   if (document.visibilityState === "visible" && !$("addDialog").open) check(false).catch(() => {});
 }, 5000);
 
-// ---- Codes outside the browser, and "Check everything" --------------------------------
+// ---- Codes outside the browser -----------------------------------------------------
 
 $("alwaysWatch").addEventListener("change", async () => {
   try {
@@ -574,111 +540,11 @@ $("alwaysWatch").addEventListener("change", async () => {
   }
 });
 
-// One line of the check: a tick and what was looked at, or a warning and what to do about it.
-function checkLine(good, title, text) {
-  const row = element("li", good ? "ok-line" : "");
-  const mark = element("span", good ? "tick" : "tick bad");
-  mark.innerHTML = good
-    ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>'
-    : '<svg viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.1" /></svg>';
-  row.append(mark);
-  const words = element("div", "setting");
-  words.append(element("strong", "", title));
-  if (!good) words.append(element("span", "muted", text));
-  row.append(words);
-  return row;
-}
-
-$("checkAll").addEventListener("click", async () => {
-  $("checkAll").disabled = true;
-  $("checkAll").textContent = "Checking…";
-  const lines = [];
-
-  const info = await helper({ cmd: "info" });
-  lines.push(
-    info
-      ? checkLine(true, "Sec-Mail is installed on this computer", "The extension can find and start it by itself.")
-      : checkLine(false, "The installer has not been run", `${onMac("Double-click", "Run")} ${INSTALLER} in the Sec-Mail folder. Until then Sec-Mail cannot start itself.`),
-  );
-
-  let status = null;
-  try {
-    status = await getStatus();
-    lines.push(
-      status.paused_until
-        ? checkLine(false, "Sec-Mail is paused", `It starts again at ${clock(status.paused_until)}. Use Resume on the Overview to start it now.`)
-        : checkLine(true, "The service is running", "It is reading your mailboxes when a page asks for a code."),
-    );
-  } catch (error) {
-    lines.push(checkLine(false, "The service is not running", `${error.message} Use Start on the Overview.`));
-  }
-
-  if (status) {
-    const boxes = Object.entries(status.accounts);
-    if (!boxes.length) {
-      lines.push(checkLine(false, "No mailbox is added", 'Open Mailboxes and click "Add mailbox".'));
-    }
-    for (const [name, state] of boxes) {
-      const address = status.addresses?.[name] || name;
-      lines.push(
-        state === "ok"
-          ? checkLine(true, `${address} can be read`, "Codes sent to this mailbox will be found.")
-          : checkLine(false, `${address} cannot be read`, passing(state) ? `${state} Sec-Mail keeps trying by itself.` : `${state} Open Mailboxes and click "Sign in again".`),
-      );
-    }
-  }
-
-  if (info) {
-    lines.push(
-      info.autostart
-        ? checkLine(true, onMac("Sec-Mail starts with Windows", "Sec-Mail starts when you log in"), "It is ready after every restart.")
-        : checkLine(false, onMac("Sec-Mail does not start with Windows", "Sec-Mail does not start when you log in"), `Switch on ${onMac("Start with Windows", "Start when you log in")} above, or you will have to start it by hand.`),
-    );
-  }
-
-  const stored = await chrome.storage.local.get({ autoFill: true });
-  lines.push(
-    stored.autoFill
-      ? checkLine(true, "Codes are filled in automatically", "Pages that ask for a code get it without a click.")
-      : checkLine(false, "Automatic filling is switched off", "Codes only come when you click the Sec-Mail button or icon. Switch it on under Sign-in pages."),
-  );
-
-  const keys = (await chrome.commands.getAll()).find((command) => command.name === "grab-code")?.shortcut;
-  lines.push(
-    keys
-      ? checkLine(true, `The shortcut is ${keys}`, "It gets the code on the page you are on.")
-      : checkLine(false, "No keyboard shortcut is set", "Another extension uses the keys. Choose your own under Sign-in pages."),
-  );
-
-  const version = await newerVersion();
-  lines.push(
-    version
-      ? checkLine(false, `Version ${version} is available`, `Download it from GitHub and run ${INSTALLER} again.`)
-      : checkLine(true, `Sec-Mail ${chrome.runtime.getManifest().version} is the newest version known`, "Nothing to update."),
-  );
-
-  // What needs fixing comes first, and opens by itself. When all is well one line says so.
-  const problems = lines.filter((line) => line.querySelector(".bad"));
-  $("checkResults").replaceChildren(...problems, ...lines.filter((line) => !problems.includes(line)));
-  $("checkSummary").textContent = problems.length
-    ? `${problems.length} ${problems.length === 1 ? "thing needs" : "things need"} attention`
-    : `Everything is working. ${lines.length} things checked.`;
-  $("checkFold").open = problems.length > 0;
-  $("checkFold").hidden = false;
-  $("checkAll").textContent = "Check again";
-  $("checkAll").disabled = false;
-});
-
 // ---- Sites with their own rule -----------------------------------------------------
 
 async function showSiteRules() {
   const rules = Object.entries(await siteRules());
-  if (!rules.length) {
-    $("siteRules").replaceChildren(
-      emptyRow("None", 'In the Sec-Mail popup, "On this site" lets you turn Sec-Mail off for a site or make it ask first.'),
-    );
-    return;
-  }
+  $("siteRulesGroup").hidden = !rules.length;
   $("siteRules").replaceChildren(
     ...rules.map(([site, rule]) => {
       const row = element("li");
@@ -696,51 +562,6 @@ async function showSiteRules() {
   );
 }
 chrome.storage.onChanged.addListener((changes) => changes.siteRules && showSiteRules());
-
-// ---- History ---------------------------------------------------------------------
-
-const HOW = { filled: "Filled in", shown: "Shown", offered: "Link offered", popup: "Opened in the popup" };
-
-function whenText(time) {
-  const date = new Date(time);
-  const today = new Date().toDateString() === date.toDateString();
-  const clock = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return today ? `Today, ${clock}` : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${clock}`;
-}
-
-async function showHistory() {
-  const entries = (await getHistory()).slice().reverse();
-  const month = entries.filter((entry) => Date.now() - entry.when < 30 * 24 * 3600 * 1000);
-  const filled = month.filter((entry) => entry.how === "filled").length;
-  $("historySummary").textContent = entries.length
-    ? `In the last 30 days Sec-Mail helped ${month.length} ${month.length === 1 ? "time" : "times"} and typed in ${filled} ${filled === 1 ? "code" : "codes"}.`
-    : "";
-  $("clearHistory").hidden = !entries.length;
-  if (!entries.length) {
-    $("history").replaceChildren(emptyRow("Nothing yet", "The sites Sec-Mail helps you sign in to will be listed here."));
-    return;
-  }
-  $("history").replaceChildren(
-    ...entries.slice(0, 100).map((entry) => {
-      const row = element("li");
-      const site = entry.site || "A page";
-      const words = element("div", "setting");
-      words.append(
-        element("strong", "", site),
-        element("span", "muted", entry.sender ? `${entry.kind === "link" ? "Link" : "Code"} from ${entry.sender}` : entry.kind === "link" ? "Link" : "Code"),
-      );
-      const how = element("span", entry.how === "filled" ? "pill good" : "pill plain", HOW[entry.how] ?? entry.how);
-      row.append(words, how, element("span", "when", whenText(entry.when)));
-      return row;
-    }),
-  );
-}
-$("clearHistory").addEventListener("click", async () => {
-  await clearHistory();
-  toast("History cleared");
-  showHistory();
-});
-chrome.storage.onChanged.addListener((changes) => changes.history && !$("tab-history").hidden && showHistory());
 
 // ---- Appearance and updates --------------------------------------------------------
 
@@ -763,38 +584,57 @@ for (const button of document.querySelectorAll("#theme button")) {
   );
 }
 
-async function showUpdate() {
-  const version = await newerVersion();
-  $("updateBanner").hidden = !version;
-  $("updateBanner").href = DOWNLOAD_PAGE;
-  $("updateTitle").textContent = version ? `Sec-Mail ${version} is available` : "";
+function showUpdate(update) {
+  $("updateRow").hidden = !update;
+  if (!update) return;
+  const day = (when) => {
+    const date = new Date(when * 1000);
+    return date.toDateString() === new Date().toDateString()
+      ? "today"
+      : `on ${date.toLocaleDateString([], { day: "numeric", month: "long" })}`;
+  };
+  $("updateText").textContent = !update.possible
+    ? "Only when Sec-Mail was installed with Git."
+    : update.running
+      ? update.installing ? `Installing ${update.installing}…` : "Looking for a new version…"
+      : update.problem ||
+        (update.updated ? `Updated to ${update.updated.version} ${day(update.updated.when)}.` : "New versions install by themselves.");
+  $("update").hidden = !update.possible;
+  $("update").disabled = update.running;
 }
-$("updateCheck").addEventListener("change", async () => {
-  await chrome.storage.local.set({ updateCheck: $("updateCheck").checked });
-  toast("Saved");
-  if ($("updateCheck").checked) await checkForUpdate({ force: true });
-  else await chrome.storage.local.set({ latestVersion: "" });
-  showUpdate();
+
+$("update").addEventListener("click", async () => {
+  try {
+    await update();
+    let state;
+    do {
+      await sleep(700);
+      state = (await getStatus()).update;
+      showUpdate(state);
+    } while (state.running);
+    if (state.problem) return;
+    // The new files are here: the extension reloads, and this page opens again by itself.
+    await chrome.storage.local.set({ reopen: Date.now() });
+    if (await updateIfChanged()) return;
+    await chrome.storage.local.remove("reopen");
+    toast("You have the newest version");
+  } catch (error) {
+    toast(error.message);
+  }
 });
-chrome.storage.onChanged.addListener((changes) => changes.latestVersion && showUpdate());
 
 // ---- Start -------------------------------------------------------------------------
 
 const settings = await getSettings();
-$("updateCheck").checked = (await chrome.storage.local.get({ updateCheck: true })).updateCheck;
 showTheme();
-showUpdate();
 showSiteRules();
-checkForUpdate().then(showUpdate);
-$("pageButton").checked = settings.pageButton;
 $("autoSubmit").checked = (await chrome.storage.local.get({ autoSubmit: false })).autoSubmit;
 $("autoFill").checked = settings.autoFill;
-$("tileAuto").textContent = settings.autoFill ? "On" : "Off";
 $("version").textContent = `Version ${chrome.runtime.getManifest().version}`;
 showTab(location.hash.slice(1));
 showState("checking", "Checking…", "");
 showTrusted();
-showShortcut();
 await check();
 // Arriving from the welcome guide's "Add mailbox": open the chooser straight away.
 if (new URLSearchParams(location.search).has("add")) $("addMailbox").click();
+if (new URLSearchParams(location.search).has("updated")) toast(`Updated to ${chrome.runtime.getManifest().version}`);

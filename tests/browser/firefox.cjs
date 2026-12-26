@@ -166,7 +166,7 @@ function client(socket) {
       await sleep(2500);
     };
 
-    await ownPage("options.html#advanced");
+    await ownPage("options.html#settings");
     check("the settings page opens", (await run(own, "return document.title")).includes("Sec-Mail"));
     // The helper: reached at all, and only what is safe to print comes back.
     const info = await run(own, `try {
@@ -210,9 +210,9 @@ function client(socket) {
     check("the popup shows the code", popup.includes("640915"), popup.slice(0, 120));
     await shot(own, `${NAME}-popup.png`);
 
-    await ownPage("options.html#advanced");
+    await ownPage("options.html#settings");
     const words = await run(own, `return document.body.innerText`);
-    check("the settings page shows its Advanced tab", words.includes("Check everything"));
+    check("the settings page shows its switches", words.includes("Fill in codes automatically"));
     await shot(own, `${NAME}-settings.png`);
   } finally {
     try { socket?.close(); } catch {}

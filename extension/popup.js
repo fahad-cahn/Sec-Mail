@@ -7,16 +7,12 @@ import {
   getSettings,
   getStatus,
   isTrusted,
-  ISSUES_PAGE,
   linkHost,
   markUsed,
   pause,
   problemsText,
-  record,
-  senderDomain,
-  setSiteRule,
+  providerOf,
   siteOf,
-  siteRules,
   startService,
   updateIfChanged,
 } from "./lib.js";
@@ -27,8 +23,9 @@ let tab;
 let site = "";
 let current;
 let shownAt = 0; // when `current` was shown, to keep its age ticking
+let listed = new Set(); // the emails that came before the one shown
 
-const PARTS = ["waiting", "result", "problem", "fill", "open", "setup", "start", "resume", "copyLink", "copy", "again"];
+const PARTS = ["waiting", "result", "problem", "open", "setup", "start", "resume", "copyLink", "again"];
 function showOnly(...ids) {
   for (const id of PARTS) $(id).hidden = !ids.includes(id);
 }
@@ -43,10 +40,7 @@ function fail(title, text = "") {
   $("problemText").textContent = text;
   const all = title + text;
   const action = /paused/i.test(all) ? "resume" : /stopped/i.test(all) ? "start" : /not set up|token/i.test(all) ? "setup" : "again";
-  $("pauseHour").hidden = action !== "again";
   showOnly("problem", action);
-  $("again").textContent = "Try again";
-  $("again").className = "primary wide";
 }
 
 // A badge for a sender: the site's own icon when the email comes from the
@@ -79,10 +73,10 @@ function showCode(code) {
   $("code").className = `cells fresh${code.length > 8 ? " long" : ""}${/[a-z]/i.test(code) ? " mixed" : ""}`;
 }
 
-async function copy(text, done = "Copied") {
+async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
-    say(done, "ok");
+    say("");
     return true;
   } catch {
     say("Could not copy", "warn");
@@ -90,9 +84,31 @@ async function copy(text, done = "Copied") {
   }
 }
 
-async function copyCode() {
-  if (!(await copy(current.code))) return;
-  hop();
+// The button itself says that it worked, for a moment.
+async function copyWith(button, text) {
+  if (!(await copy(text))) return false;
+  const label = (button.dataset.label ??= button.textContent);
+  button.textContent = "Copied";
+  setTimeout(() => (button.textContent = label), 1400);
+  return true;
+}
+
+// A click on the code copies it and types it into the page's code box, if there
+// is one. A code from someone other than the site is only copied.
+async function useCode() {
+  const item = current;
+  if (await copy(item.code)) hop();
+  if (!(await isTrusted(site, item)) || !(await pageHasField())) return;
+  const answer = await chrome.runtime
+    .sendMessage({
+      type: "mailcode-fill-tab",
+      tabId: tab.id,
+      code: item.code,
+      key: item.key,
+      text: `From ${senderName(item)}`,
+    })
+    .catch(() => null);
+  if (answer?.filled) window.close();
 }
 
 function hop() {
@@ -104,10 +120,14 @@ function hop() {
   setTimeout(() => $("code").classList.remove("copied"), 1100);
 }
 
+const currentAge = () => current.age_seconds + Math.round((Date.now() - shownAt) / 1000);
+
 function tick() {
   if (!current || $("result").hidden) return;
-  const age = current.age_seconds + Math.round((Date.now() - shownAt) / 1000);
-  $("when").textContent = `${ageText(age)} · ${current.mailbox || current.account}`;
+  // From someone other than the site: who exactly matters more than when.
+  $("fromEmail").textContent = $("match").hidden
+    ? ageText(currentAge())
+    : current.sender_email;
 }
 setInterval(tick, 1000);
 
@@ -121,18 +141,19 @@ async function pageAddress() {
   }
 }
 
-async function load(skipUsed) {
+async function load() {
   showOnly("waiting");
+  current = undefined;
   $("emails").hidden = true;
   let nothingFound = false;
+  showRecent(); // what is already there can be used while waiting
   try {
-    const result = await fetchCode(site, { wait: 30, skipUsed, to: await pageAddress() });
+    const result = await fetchCode(site, { wait: 30, to: await pageAddress(), older: true });
     const host = result.link ? linkHost(result.link) : "";
     if (result.paused_until) {
       fail("Sec-Mail is paused", `It starts again by itself at ${clock(result.paused_until)}.`);
       return;
     }
-    $("pauseHour").hidden = false;
     if (!result.code && !host) {
       nothingFound = true;
       const failed = problemsText(result.problems).trim();
@@ -140,59 +161,146 @@ async function load(skipUsed) {
       return;
     }
 
-    current = result;
-    shownAt = Date.now();
-    const trusted = await isTrusted(site, result);
-    const canFill = trusted && Boolean(tab?.id);
-    avatar($("avatar"), senderName(result), trusted ? tab?.favIconUrl : "");
-    $("fromName").textContent = senderName(result);
-    $("fromEmail").textContent = result.sender_email;
-    $("match").hidden = !site;
-    $("match").textContent = trusted ? "Matches this site" : "Different sender";
-    $("match").className = trusted ? "pill good" : "pill caution";
-    $("again").textContent = "Next";
-    $("again").className = "";
-    $("code").hidden = !result.code;
-    $("linkbox").hidden = Boolean(result.code);
-    say("");
-
-    if (result.code) {
-      showCode(result.code);
-      showOnly("result", "copy", "again", ...(canFill ? ["fill"] : []));
-      $("copy").className = canFill ? "" : "primary";
-      // Copied straight away; the cells turn dark once they have all landed.
-      if (await copy(result.code)) setTimeout(hop, 650 + result.code.length * 60);
-    } else {
-      const verify = result.link_kind === "verify";
-      $("linkTitle").textContent = verify ? "Verification link" : "Sign-in link";
-      $("linkhost").textContent = host;
-      $("open").textContent = verify ? "Verify email" : "Open sign-in link";
-      $("open").title = result.link;
-      showOnly("result", "open", "copyLink", "again");
-    }
-    tick();
-    await markUsed(result.key);
-    await record({ site, sender: senderDomain(result), kind: result.code ? "code" : "link", how: "popup" });
+    await show(result);
   } catch (error) {
     fail(error.message.split(". ")[0], error.message.split(". ").slice(1).join(". "));
   } finally {
-    showRecent();
     if (nothingFound) showEmails();
     showStatus();
+    await showRecent();
+  }
+  if (current && !$("result").hidden) watchForNewer();
+}
+
+// Which mailbox the email came to: its icon, and the name the user gave it.
+async function showBox(item) {
+  const draw = (box = {}) => {
+    const name = document.createElement("span");
+    name.textContent = item.mailbox || box.address?.split("@")[0] || item.account;
+    $("box").title = box.address || name.textContent;
+    $("box").replaceChildren(name);
+    if (!box.provider) return;
+    const icon = document.createElement("img");
+    icon.src = `icons/${box.provider}.svg`;
+    icon.alt = "";
+    $("box").prepend(icon);
+  };
+  // Remembered while the browser is open, so the icon is there at once.
+  const { boxes } = await chrome.storage.session.get({ boxes: {} });
+  draw(boxes[item.account]);
+  try {
+    const { accounts, addresses, kinds, hosts } = await getStatus();
+    const now = Object.fromEntries(
+      Object.keys(accounts).map((name) => [
+        name,
+        { address: addresses?.[name] ?? "", provider: providerOf(kinds?.[name], hosts?.[name]) },
+      ]),
+    );
+    await chrome.storage.session.set({ boxes: now });
+    if (current === item) draw(now[item.account]);
+  } catch {
+    // Without it the name alone is shown.
   }
 }
 
-// The other codes and links of the last few minutes, one click away.
+// Is there a box for a code on the page, or in one of its frames?
+async function pageHasField() {
+  try {
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: () => globalThis.__mailcodeHasField?.() === true,
+    });
+    return frames.some((frame) => frame.result);
+  } catch {
+    return false; // a page no extension may touch
+  }
+}
+
+// Puts a code or a link in the big card.
+async function show(result) {
+  const host = result.link ? linkHost(result.link) : "";
+  current = result;
+  shownAt = Date.now();
+  const trusted = await isTrusted(site, result);
+  avatar($("avatar"), senderName(result), trusted ? tab?.favIconUrl : "");
+  $("fromName").textContent = senderName(result);
+  $("fromName").title = result.sender_email;
+  $("match").hidden = !site || trusted; // only said when there is something to look out for
+  // Next to a warning there is no room for it, and the warning matters more.
+  $("box").hidden = !$("match").hidden;
+  showBox(result);
+  $("code").hidden = !result.code;
+  $("linkbox").hidden = Boolean(result.code);
+  say("");
+
+  if (result.code) {
+    showCode(result.code);
+    showOnly("result");
+    $("code").title = trusted ? "Copy and fill in" : "Copy the code";
+    $("code").setAttribute("aria-label", `${$("code").title}: ${result.code}`);
+    // Copied straight away; the cells turn dark once they have all landed.
+    if (await copy(result.code)) setTimeout(hop, 650 + result.code.length * 60);
+  } else {
+    const verify = result.link_kind === "verify";
+    $("linkTitle").textContent = verify ? "Verification link" : "Sign-in link";
+    $("linkhost").textContent = host;
+    $("open").textContent = verify ? "Verify email" : "Open sign-in link";
+    $("open").title = result.link;
+    showOnly("result", "open", "copyLink");
+  }
+  tick();
+  await markUsed(result.key);
+}
+
+const pauseBriefly = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// As long as the popup is open it keeps looking for a newer email, such as after
+// "send me another code". What is shown stays until one is really there; then it
+// moves down to "Earlier".
+async function watchForNewer() {
+  const before = current;
+  const passed = new Set([before.key]);
+  const over = () => current !== before || $("result").hidden; // paused, or loaded again
+  while (!over()) {
+    try {
+      // Passed over: this one, what is under "Earlier", and anything older.
+      const age = currentAge();
+      for (const item of await getRecent(site)) {
+        if (listed.has(item.key) || item.age_seconds >= age) passed.add(item.key);
+      }
+      const result = await fetchCode(site, { wait: 30, skip: [...passed], to: await pageAddress() });
+      if (over()) return;
+      if (result.paused_until) {
+        fail("Sec-Mail is paused", `It starts again by itself at ${clock(result.paused_until)}.`);
+        return;
+      }
+      if (!result.key) continue;
+      passed.add(result.key);
+      // Someone else's email does not push out the site's own; it shows under "Earlier".
+      if (result.site_match >= before.site_match && (result.code || linkHost(result.link ?? ""))) {
+        await show(result);
+        await showRecent();
+        watchForNewer();
+        return;
+      }
+      await showRecent();
+    } catch {
+      await pauseBriefly(5000); // the service may be restarting; what is shown is still good
+    }
+  }
+}
+
+// The code or link before this one, one click away.
 async function showRecent() {
   try {
     const items = (await getRecent(site)).filter(
       (item) => item.key !== current?.key && (item.code || linkHost(item.link ?? "")),
     );
+    listed = new Set(items.map((item) => item.key));
     $("recent").hidden = items.length === 0;
     $("recentList").replaceChildren(
-      ...items.map((item, i) => {
+      ...items.slice(0, 1).map((item) => {
         const row = document.createElement("li");
-        row.style.animationDelay = `${i * 40}ms`;
         const who = document.createElement("div");
         who.className = "who";
         const name = document.createElement("strong");
@@ -220,7 +328,7 @@ async function showRecent() {
           copyLink.className = "recent-code link";
           copyLink.textContent = "Copy link";
           copyLink.addEventListener("click", async () => {
-            if (await copy(item.link, "Link copied")) copyLink.textContent = "Copied";
+            if (await copy(item.link)) copyLink.textContent = "Copied";
             setTimeout(() => (copyLink.textContent = "Copy link"), 1400);
           });
           row.append(who, copyLink, button);
@@ -300,31 +408,16 @@ async function showStatus() {
   }
   if (!site) return;
   try {
-    const seen = await chrome.tabs.sendMessage(tab.id, { type: "mailcode-status" }, { frameId: 0 });
-    $("page").textContent = seen.field
-      ? "Code field found"
-      : seen.asks
-        ? "Page is waiting for an email"
-        : "No code field here";
+    await chrome.tabs.sendMessage(tab.id, { type: "mailcode-status" }, { frameId: 0 });
+    $("page").textContent = "";
   } catch {
     $("page").textContent = "Reload this page to use Sec-Mail on it";
   }
 }
 
-$("code").addEventListener("click", copyCode);
-$("copy").addEventListener("click", copyCode);
-$("copyLink").addEventListener("click", () => copy(current.link, "Link copied"));
-$("again").addEventListener("click", () => load(true));
-$("fill").addEventListener("click", async () => {
-  const answer = await chrome.runtime.sendMessage({
-    type: "mailcode-fill-tab",
-    tabId: tab.id,
-    code: current.code,
-    text: `From ${senderName(current)}`,
-  });
-  if (answer?.filled) window.close();
-  else say("No code field on this page", "warn");
-});
+$("code").addEventListener("click", useCode);
+$("copyLink").addEventListener("click", () => copyWith($("copyLink"), current.link));
+$("again").addEventListener("click", load);
 $("open").addEventListener("click", async () => {
   await chrome.tabs.create({ url: current.link });
   window.close();
@@ -333,7 +426,7 @@ $("start").addEventListener("click", async () => {
   $("start").disabled = true;
   await startService();
   $("start").disabled = false;
-  load(false);
+  load();
 });
 $("resume").addEventListener("click", async () => {
   try {
@@ -342,64 +435,8 @@ $("resume").addEventListener("click", async () => {
     fail("Sec-Mail could not resume", error.message);
     return;
   }
-  load(false);
+  load();
 });
-$("pauseHour").addEventListener("click", async () => {
-  try {
-    const { paused_until: until } = await pause(60);
-    fail("Sec-Mail is paused", `It starts again by itself at ${clock(until)}.`);
-  } catch (error) {
-    say(error.message, "warn");
-  }
-});
-$("siteRule").addEventListener("change", async () => {
-  await setSiteRule(site, $("siteRule").value);
-  say({ auto: "Fills in by itself here", ask: "Will ask first here", never: "Off for this site" }[$("siteRule").value], "ok");
-});
-
-// "Report a problem": a short summary of what Sec-Mail saw, copied for pasting
-// into a GitHub issue. It holds no code, no email text and no email address.
-let reported = false;
-$("report").addEventListener("click", async () => {
-  if (reported) {
-    chrome.tabs.create({ url: ISSUES_PAGE });
-    return;
-  }
-  const lines = [
-    "**Sec-Mail problem report**",
-    "",
-    `- Sec-Mail ${chrome.runtime.getManifest().version}`,
-    `- Browser: ${navigator.userAgent.match(/(Edg|Firefox|Chrome)\/[\d.]+/)?.[0] ?? "unknown"}`,
-    `- Site: ${site || "(not a web page)"}`,
-    `- Rule for this site: ${(await siteRules())[site] ?? "automatic"}`,
-  ];
-  try {
-    const seen = await chrome.tabs.sendMessage(tab.id, { type: "mailcode-diagnose" }, { frameId: 0 });
-    lines.push("- What Sec-Mail sees on the page:", ...Object.entries(seen).map(([name, value]) => `  - ${name}: ${value}`));
-  } catch {
-    lines.push("- The page: Sec-Mail is not running in it (it needs a reload, or it is not a web page)");
-  }
-  try {
-    const status = await getStatus();
-    const boxes = Object.entries(status.accounts);
-    lines.push(`- Service: running${status.paused_until ? ", paused" : ""}, ${boxes.length} ${boxes.length === 1 ? "mailbox" : "mailboxes"}`);
-    boxes.forEach(([name, state], i) => lines.push(`  - Mailbox ${i + 1}: ${status.kinds?.[name] ?? "?"}, ${state === "ok" ? "working" : state}`));
-    const recent = await getRecent(site);
-    lines.push(`- Emails with a code or link in the last 10 minutes: ${recent.length}`);
-    for (const item of recent) {
-      const what = item.code ? `a code of ${item.code.length} characters` : `a ${item.link_kind ?? ""} link`;
-      lines.push(`  - from ${senderDomain(item)}, ${ageText(item.age_seconds)}, ${what}, sender matches this site: ${item.site_match >= 2 ? "yes" : "no"}`);
-    }
-  } catch (error) {
-    lines.push(`- Service: ${error.message}`);
-  }
-  lines.push("", "**What I expected:**", "", "**What happened instead:**", "");
-  if (await copy(lines.join("\n"), "Report copied")) {
-    reported = true;
-    $("report").textContent = "Copied. Open GitHub to paste it";
-  }
-});
-
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
@@ -413,9 +450,5 @@ if (await updateIfChanged()) {
 } else {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   site = siteOf(tab?.url ?? "");
-  $("site").hidden = !site;
-  $("site").textContent = site.replace(/^www\./, "");
-  $("siteRow").hidden = !site;
-  if (site) $("siteRule").value = (await siteRules())[site] ?? "auto";
-  load(false);
+  load();
 }

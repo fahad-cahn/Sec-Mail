@@ -23,8 +23,15 @@ is in the box. You never open your inbox.
 
 **Have Claude Code or Codex?** Let it do the work: see [INSTALL.md](INSTALL.md).
 
-**1. Download.** Click the green **Code** button on this page, then
-**Download ZIP**. Unzip it into a folder you will keep, like `C:\Sec-Mail`.
+**1. Download.** With [Git](https://git-scm.com/downloads) installed, open a terminal
+and type this. It asks you to sign in to GitHub the first time.
+
+```text
+git clone https://github.com/fahad-cahn/Sec-Mail.git
+```
+
+Installed this way, Sec-Mail updates itself. (A ZIP from the green **Code** button works
+too, but then you have to download every new version yourself.)
 
 **2. Install.** Open the folder and double-click **`Install.cmd`**.
 (On a Mac, see [On a Mac](#on-a-mac) below.)
@@ -119,24 +126,21 @@ If the email has a **link** instead of a code, the card shows a
 
 Click the Sec-Mail icon at the top of your browser.
 
-- **On this site:** let Sec-Mail fill in by itself, ask first, or stay off.
-- **Pause for an hour:** Sec-Mail rests, then starts again by itself.
-- **Report a problem:** copies a short note you can send to us.
-- **Settings** (the icon at the top right): add or remove email, see your
-  history, pick light or dark, and **Check everything** if something seems off.
-- **Press the button for me** (in the settings): Sec-Mail also clicks the
+- **Settings** (the icon at the top right): add or remove email, stop or start
+  Sec-Mail, get a new version right away, and pick light or dark.
+- **Press Verify for me** (in the settings): Sec-Mail also clicks the
   page's Verify button, so you click nothing at all.
 
 ![The settings](docs/images/settings.png)
 
 There is also a small purple Sec-Mail icon near the clock. Right-click it to
-start, stop or pause Sec-Mail.
+start, stop or pause Sec-Mail for an hour.
 
 **A code for a program that is not in your browser?** Click into its code box
 and press **Ctrl+Alt+O** (Windows only): Sec-Mail types the newest code there.
 Look at the notice to see who sent it, then press Enter yourself. Or right-click
 that icon and choose **Copy the newest code**. Sec-Mail can also show such codes by
-itself: switch on **Show codes for other programs** in the settings.
+itself: switch on **Codes for other programs** in the settings.
 
 ## Good to know
 

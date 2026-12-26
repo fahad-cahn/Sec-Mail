@@ -264,7 +264,8 @@ class Finder:
         return found
 
     def find(
-        self, site: str, wait: float, exclude: set[str], to: str = "", codes_only: bool = False
+        self, site: str, wait: float, exclude: set[str], to: str = "", codes_only: bool = False,
+        older: bool = False,
     ) -> tuple[Found | None, dict[str, str]]:
         """The best code for `site`, waiting up to `wait` seconds for a fresh email.
 
@@ -272,11 +273,15 @@ class Finder:
         any mailbox's reader brings it in. An older one (up to
         `max_age_minutes`) is only returned when nothing newer shows up while
         waiting. `to` is the address the page says it emailed. With
-        `codes_only`, an email that only has a link is passed over.
+        `codes_only`, an email that only has a link is passed over. With
+        `older`, an older one from the site itself is returned without that
+        wait, once every mailbox has been looked at: for the popup, where the
+        user sees how old it is.
         """
         if self.paused:
             return None, {}
-        deadline = time.time() + wait
+        asked = time.time()
+        deadline = asked + wait
         self.hot = self._preferred(site)
         self.wake()
         if wait < 2:
@@ -288,7 +293,11 @@ class Finder:
             messages, problems = self._snapshot()
             best = next((f for f in self._all(messages, site, exclude, to) if f.code or not codes_only), None)
             is_fresh = best and now - best.message.received <= self.config["fresh_seconds"]
-            if is_fresh or now >= deadline:
+            will_do = (
+                older and best and (not site or best.site_match >= SAME_DOMAIN)
+                and all(reader.read_at >= asked for reader in self.readers)
+            )
+            if is_fresh or will_do or now >= deadline:
                 if is_fresh and site and best.site_match >= SAME_DOMAIN:
                     self._remember(site, best.message.account)
                 if best:
