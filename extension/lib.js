@@ -353,3 +353,13 @@ export const warm = () => ask("/v1/ping?warm=1").catch(() => {});
 // "Watch all the time": the service keeps an eye on the mailboxes even when no
 // page is waiting, so the icon near the clock can show codes for other programs.
 export const setAlwaysWatch = (on) => ask(`/v1/settings?always_watch=${on ? 1 : 0}`, "POST");
+
+// ---- Links -------------------------------------------------------------------------
+// What a link from an email is called, by its kind: as a heading, on the button, and
+// on the small button under "Earlier".
+const LINKS = {
+  verify: { title: "Verification link", open: "Verify email", short: "Verify" },
+  password: { title: "Password link", open: "Set password", short: "Password" },
+  signin: { title: "Sign-in link", open: "Open sign-in link", short: "Open" },
+};
+export const linkWords = (kind) => LINKS[kind] ?? LINKS.signin;

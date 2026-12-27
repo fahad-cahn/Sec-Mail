@@ -283,6 +283,48 @@
     true,
   );
 
+  // "Change password", "Forgot password?": the site will email a link. From that click
+  // on, for a few minutes and also on the next page, the wait below is on for it.
+  const PASSWORD_WORD = "(password|passwort|kennwort|contraseña|senha|mot de passe|wachtwoord|şifre|hasło|пароль|パスワード|密码|密碼|비밀번호)";
+  const ASKS_PASSWORD = new RegExp(
+    `(change|reset|set|create|update|forgot|forgotten|recover|lost|new|send|vergessen|ändern|zurücksetzen|olvidaste|cambiar|restablecer|oubli|esqueceu|vergeten|unuttum|забыли|忘|변경|재설정).{0,25}${PASSWORD_WORD}|${PASSWORD_WORD}.{0,15}(reset|change|vergessen|ändern|zurücksetzen|oublié|vergeten|を忘れ|重置|찾기)|(send|e-?mail)( me)? (a |the )?reset|reset link`,
+    "i",
+  );
+  const PASSWORD_AT = "mailcode-password-at";
+  let passwordAt = 0;
+  try {
+    passwordAt = Number(sessionStorage.getItem(PASSWORD_AT)) || 0;
+  } catch {
+    // No storage on this page: then it only counts on this one.
+  }
+  function setPasswordAt(time) {
+    passwordAt = time;
+    try {
+      sessionStorage.setItem(PASSWORD_AT, String(time));
+    } catch {
+      // As above.
+    }
+  }
+  const passwordAsked = () => Date.now() - passwordAt < WATCH_MS;
+
+  function passwordClick(event) {
+    if (!alive() || inFrame || !event.isTrusted || !settings.token || !settings.autoFill) return;
+    if (settings.siteRules?.[location.hostname]) return;
+    const pressed = event.composedPath().find((el) => el instanceof Element && el.matches("button, a, [role=button], [role=menuitem], input[type=submit], input[type=button]"));
+    const words = (pressed?.innerText || pressed?.value || pressed?.getAttribute("aria-label") || "").trim();
+    if (!words || words.length > 60 || !ASKS_PASSWORD.test(words)) return;
+    setPasswordAt(Date.now());
+    chrome.runtime.sendMessage({ type: "mailcode-warm" }).catch(() => {});
+    if (busy) return;
+    // A wait that is already on does not know about the click yet: start it anew.
+    round++;
+    watching = false;
+    mount();
+    watch();
+  }
+  document.addEventListener("click", passwordClick, true);
+  stoppers.push(() => document.removeEventListener("click", passwordClick, true));
+
   function addressOnPage() {
     const text = document.body?.innerText ?? "";
     if (text.length <= SHORT_PAGE) {
@@ -656,6 +698,10 @@
     } else if (!inFrame && !found && !wordingWatched.has(location.href) && pageAsksForCode()) {
       wordingWatched.add(location.href);
       watch();
+    } else if (!inFrame && passwordAsked()) {
+      // The page after the click.
+      mount();
+      watch();
     }
   }
 
@@ -741,15 +787,16 @@
     } else if (delivery.kind === "link") {
       // Shown once: a later wait on this page passes this email over.
       if (delivery.key) skipped.push(delivery.key);
+      setPasswordAt(0);
       const caution = delivery.trusted ? "" : "\nThe sender is not this site. Check the address first.";
       card({
-        title: delivery.verify ? "Verification link" : "Sign-in link",
+        title: delivery.words.title,
         detail: `${delivery.text}\nOpens ${delivery.host}${caution}`,
         tone: delivery.trusted ? "info" : "warn",
         seconds: SHOW_SECONDS,
         actions: [
           {
-            label: delivery.verify ? "Verify email" : "Open sign-in link",
+            label: delivery.words.open,
             run: () => {
               chrome.runtime.sendMessage({ type: "mailcode-open-link" }).catch(() => {});
               hideCard();
@@ -830,14 +877,15 @@
         }
         const target = findField();
         if (target && !isEmpty(target)) break; // the user is typing the code already
-        if (!target && !pageAsksForCode()) break; // the page moved on
+        if (!target && !passwordAsked() && !pageAsksForCode()) break; // the page moved on
         if (target) watched.add(target.field);
         if (ui("button").dataset.state !== "busy") setState("watching");
         const delivery = await chrome.runtime.sendMessage({
           type: "mailcode-grab",
           auto: true,
           to: addressOnPage(),
-          watching: Math.round((Date.now() - started) / 1000),
+          watching: Math.round((Date.now() - (passwordAsked() ? Math.min(started, passwordAt) : started)) / 1000),
+          password: passwordAsked(),
           skip: skipped,
         });
         if (mine !== round) return;

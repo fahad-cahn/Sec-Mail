@@ -8,6 +8,7 @@ import {
   getStatus,
   isTrusted,
   linkHost,
+  linkWords,
   markUsed,
   pause,
   problemsText,
@@ -241,10 +242,10 @@ async function show(result) {
     // Copied straight away; the cells turn dark once they have all landed.
     if (await copy(result.code)) setTimeout(hop, 650 + result.code.length * 60);
   } else {
-    const verify = result.link_kind === "verify";
-    $("linkTitle").textContent = verify ? "Verification link" : "Sign-in link";
+    const words = linkWords(result.link_kind);
+    $("linkTitle").textContent = words.title;
     $("linkhost").textContent = host;
-    $("open").textContent = verify ? "Verify email" : "Open sign-in link";
+    $("open").textContent = words.open;
     $("open").title = result.link;
     showOnly("result", "open", "copyLink");
   }
@@ -278,6 +279,7 @@ async function watchForNewer() {
       passed.add(result.key);
       // Someone else's email does not push out the site's own; it shows under "Earlier".
       if (result.site_match >= before.site_match && (result.code || linkHost(result.link ?? ""))) {
+        previous = before.key;
         await show(result);
         await showRecent();
         watchForNewer();
@@ -291,12 +293,15 @@ async function watchForNewer() {
 }
 
 // The code or link before this one, one click away.
+let previous = "";
 async function showRecent() {
   try {
     const items = (await getRecent(site)).filter(
       (item) => item.key !== current?.key && (item.code || linkHost(item.link ?? "")),
     );
     listed = new Set(items.map((item) => item.key));
+    // What was in the big card until just now comes first, then the newest.
+    items.sort((a, b) => (b.key === previous) - (a.key === previous));
     $("recent").hidden = items.length === 0;
     $("recentList").replaceChildren(
       ...items.slice(0, 1).map((item) => {
@@ -320,7 +325,7 @@ async function showRecent() {
           });
         } else {
           button.classList.add("link");
-          button.textContent = item.link_kind === "verify" ? "Verify" : "Open";
+          button.textContent = linkWords(item.link_kind).short;
           button.title = `Opens ${linkHost(item.link)}`;
           button.addEventListener("click", () => chrome.tabs.create({ url: item.link }));
           // For opening it somewhere else, such as another browser.

@@ -224,6 +224,33 @@ class FindLink(unittest.TestCase):
         html = "<a href='https://example.de/aktivieren/1'>E-Mail-Adresse bestätigen</a>"
         self.assertEqual(find_link("Willkommen", read_html(html)[1]), ("https://example.de/aktivieren/1", "verify"))
 
+    def test_password_link(self):
+        for subject, label, address in [
+            ("Set your Raycast password", "Set password", "https://example.com/x"),
+            ("Reset your password", "Reset Password", "https://example.com/x"),
+            ("Reset your Example account", "Choose a new password", "https://example.com/x"),
+            ("Password reset request", "Click here", "https://example.com/account/reset?token=abc"),
+            ("Change your password", "Change password", "https://example.com/x"),
+            ("Password change request", "Change my password", "https://example.com/x"),
+            ("Recover your account", "Reset password", "https://example.com/x"),
+            ("Finish setting up your account", "Set your password", "https://example.com/x"),
+            ("Passwort zurücksetzen", "Neues Passwort festlegen", "https://example.com/x"),
+            ("Restablece tu contraseña", "Restablecer contraseña", "https://example.com/x"),
+        ]:
+            html = (
+                "<a href='https://example.com/login'>Log in</a><a href='https://example.com/h'>Password help</a>"
+                f"<a href='{address}'>{label}</a><a href='https://example.com/no'>I didn't request a password reset</a>"
+            )
+            self.assertEqual(find_link(subject, read_html(html)[1]), (address, "password"), subject)
+
+    def test_no_password_link_in_other_emails(self):
+        html = "<a href='https://example.com/reset'>Reset your password</a>"
+        for subject in [
+            "Your password was changed", "Your password has been updated", "Password changed", "Your password was recently changed",
+            "New sign-in to your account", "Weekly news", "Ihr Passwort wurde geändert",
+        ]:
+            self.assertIsNone(find_link(subject, read_html(html)[1]), subject)
+
     def test_ignores_other_links(self):
         html = (
             "<a href='https://shop.test/sale'>Shop the sale</a>"

@@ -5,7 +5,7 @@
 //
 //   { kind: "code", code, copied, text }          fill `code` in: the sender is trusted for this site
 //   { kind: "show", code, copied, sender, text }  show `code` but do not fill it: the sender is not this site
-//   { kind: "link", host, verify, trusted, text } the email has a link to click instead of a code
+//   { kind: "link", host, words, trusted, text } the email has a link to click instead of a code
 //   { kind: "none", text }                        nothing arrived, or something went wrong
 //   { kind: "silent", skip? }                     a background check found nothing worth showing
 //
@@ -22,6 +22,7 @@ import {
   fetchCode,
   isTrusted,
   linkHost,
+  linkWords,
   markUsed,
   problemsText,
   senderDomain,
@@ -39,7 +40,7 @@ import {
 // for the button and the update check. Those are gone, so what they saved goes too.
 chrome.storage.local.remove(["history", "pageButton", "updateCheck", "updateCheckedAt", "latestVersion"]);
 
-async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl, again = false, given = [] }) {
+async function decide(tab, { auto, password = false, watching = 0, skip = [], to = "", frameUrl, again = false, given = [] }) {
   const site = siteOf(frameUrl ?? tab.url ?? "");
   // A site with its own rule ("never" or "always ask") gets nothing unasked.
   if (auto && (await siteRules())[site]) return { kind: "silent", stop: true };
@@ -92,6 +93,9 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl, a
     // And only from the page's own site: an email from anyone else that says
     // "click to verify" is exactly what a phishing email looks like. Such a
     // link is still there in the popup, for a user who goes looking for it.
+    // A password link only after a click on "Change password" or the like in this tab:
+    // otherwise another person may have requested it.
+    if (auto && !password && result.link_kind === "password") return { kind: "silent", skip: result.key };
     const linkTrusted = await isTrusted(site, result);
     if (auto && !linkTrusted) return { kind: "silent", skip: result.key };
     await chrome.storage.session.set({ [`link:${tab.id}`]: { url: result.link, key: result.key } });
@@ -101,7 +105,7 @@ async function decide(tab, { auto, watching = 0, skip = [], to = "", frameUrl, a
       account: result.account,
       sender: senderDomain(result),
       host,
-      verify: result.link_kind === "verify",
+      words: linkWords(result.link_kind),
       trusted: linkTrusted,
       text: from,
     };
@@ -176,6 +180,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const options = {
       auto,
       watching: Number(message.watching) || 0,
+      password: message.password === true,
       skip: Array.isArray(message.skip) ? message.skip.slice(-30).map(String) : [],
       to: String(message.to ?? "").slice(0, 254), // the address the page says it emailed
       frameUrl: sender.frameId ? sender.url : undefined,

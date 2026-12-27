@@ -250,6 +250,7 @@ a.state { text-decoration: none; }
 .cells.long { gap: 0; }
 .cells.long span { flex: none; width: auto; height: 42px; border-radius: 0; background: none; box-shadow: none; font-size: 18px; padding: 0 1.5px; }
 .cells.long:hover span { box-shadow: none; }
+.cells.long.copied span { color: inherit; } /* no dark boxes behind it, so it stays as it is */
 /* While waiting, a light walks along the empty boxes. */
 .cells.ghost span, .cells.ghost:hover span { box-shadow: inset 0 0 0 1px var(--line-strong); animation: ghost 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 150ms); }
 @keyframes ghost {

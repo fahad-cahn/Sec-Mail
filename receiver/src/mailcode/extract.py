@@ -111,14 +111,53 @@ _GENERIC_LABEL = re.compile(
 )
 
 
-def find_link(subject: str, links: list[tuple[str, str]]) -> tuple[str, str] | None:
-    """The link this email wants clicked to verify or sign in, and which of the two it is.
+# A link for choosing a new password. "Reset" and "change" count only when the subject is about that,
+# and not in one that says the password was already changed: "Reset your password"
+# there is for someone who did not do it.
+_PASSWORD = re.compile(
+    r"(?i)password|passwort|kennwort|contraseña|senha|mot de passe|wachtwoord|parola|şifre|hasł"
+    r"|пароль|пароля|كلمة (?:المرور|السر)|パスワード|密码|密碼|비밀번호"
+)
+_RESET = re.compile(r"(?i)\breset\b|zurücksetzen|restablecer|redefinir|réinitialiser|reimposta|herstel|sıfırla")
+_RECOVER = re.compile(r"(?i)\brecover(?:y)?\b")
+# A first password, for a new account: says what it is for, whatever the subject.
+_FIRST_PASSWORD = re.compile(r"(?i)^(?:set(?: up)?|create|choose) (?:a |an |your |my )?(?:new )?(?:\w+ )?password$")
+_ALREADY_CHANGED = re.compile(
+    r"(?i)\b(?:was|were|been|is|successfully|recently) (?:\w+ )?(?:changed|updated|reset|set|modified)\b"
+    r"|password (?:changed|updated|reset success)|geändert|cambiad[ao]|alterada|modifié|gewijzigd|изменен|変更されました|已更改|已修改"
+)
+_NOT_PASSWORD = re.compile(
+    r"(?i)help|support|contact|didn.?t|did not|wasn.?t|was not|not you|if you|secure your|learn|tips|manager|policy|unsubscribe|report"
+)
+_PASSWORD_ADDRESS = re.compile(r"(?i)[/?&=._-](?:reset|password|passwd|pwd|recover|recovery)(?:[/?&=._-]|$)|(?:reset|set|new)-?password")
 
-    Returns (address, "verify" or "signin"), or None when the email has no such
+
+def _password_link(subject: str, links: list[tuple[str, str]]) -> str | None:
+    if _ALREADY_CHANGED.search(subject):
+        return None
+    about = _PASSWORD.search(subject) or _RESET.search(subject) or _RECOVER.search(subject)
+    fallback = None
+    for label, address in links:
+        if not address.lower().startswith("https://") or len(address) > 2000 or _NOT_PASSWORD.search(label):
+            continue
+        if about and (_PASSWORD.search(label) or _RESET.search(label)) or _FIRST_PASSWORD.match(label.strip()):
+            return address
+        if about and not fallback and _GENERIC_LABEL.match(label.strip()) and _PASSWORD_ADDRESS.search(address):
+            fallback = address
+    return fallback
+
+
+def find_link(subject: str, links: list[tuple[str, str]]) -> tuple[str, str] | None:
+    """The link this email wants clicked to verify, sign in or choose a password, and which it is.
+
+    Returns (address, "verify", "signin" or "password"), or None when the email has no such
     link. Only https links count. A link qualifies by its own label ("Verify
     email"), or, when the label says nothing ("Click here", a picture), by its
     address together with a subject that is about verifying or signing in.
     """
+    password = _password_link(subject or "", links)
+    if password:
+        return password, "password"
     about = "verify" if _VERIFY.search(subject or "") else "signin" if _SIGN_IN.search(subject or "") else ""
     fallback = None
     for label, address in links:

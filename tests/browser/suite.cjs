@@ -30,6 +30,8 @@ const PAGES = {
   "/nothing": `<!doctype html><meta charset="utf-8"><title>Notes</title><body style="font-family:system-ui;margin:60px"><h2>My notes</h2><input id="one" style="font-size:18px;padding:8px"></body>`,
   "/row": shell(`<p>Enter this code to continue.</p><div><input class="r" autocomplete="one-time-code" style="width:50px;height:50px">${'<input class="r" style="width:50px;height:50px">'.repeat(5)}</div>`),
   "/verify": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto"><h2>Confirm your email</h2><p>We sent you an email with a verification link. Click the link to finish.</p></body>`,
+  "/account": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;margin:60px"><h2>Account</h2><button id="change">Change Password</button> <a id="forgot" href="/account-sent">Forgot password?</a> <button id="other">Save</button></body>`,
+  "/account-sent": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body><h2>Almost done</h2></body>`,
   "/readme": `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;margin:40px">
     <input id="one" aria-label="Go to file" placeholder="Go to file" style="font-size:16px;padding:6px">
     <h1>A project page</h1><p>The site says "we sent a code to your email", and the verification code is typed in for you.</p>
@@ -684,6 +686,48 @@ const only = (...names) => {
     check("popup shows the sign-in link", (await popup.isVisible("#open")) && (await popup.innerText("#linkhost")) === "localhost.test", await popup.innerText("#linkhost"));
     check("popup offers to copy the link", await popup.isVisible("#copyLink"));
     await popup.screenshot({ path: path.join(SHOTS, "popup-link.png") });
+
+    // --- A link for setting a password
+    await fresh();
+    only("password.eml");
+    await sleep(3000);
+    await popup.reload();
+    await popup.waitForSelector("#result:not([hidden])", { timeout: 15000 }).catch(() => {});
+    check("popup shows a password link", (await popup.innerText("#linkTitle")) === "Password link" && (await popup.innerText("#open")) === "Set password" && (await popup.isVisible("#copyLink")), await popup.innerText("#linkbox"));
+    await popup.screenshot({ path: path.join(SHOTS, "popup-password.png") });
+
+    // --- The same link on the page: only after a click on "Change password"
+    const offered = () => worker.evaluate(async () => Object.keys(await chrome.storage.session.get()).some((name) => name.startsWith("link:")));
+    const offeredSoon = async () => {
+      for (let i = 0; i < 24; i++) {
+        if (await offered()) return true;
+        await sleep(500);
+      }
+      return false;
+    };
+    const { autoFill: autoBefore } = await worker.evaluate(() => chrome.storage.local.get("autoFill"));
+    await set({ autoFill: true });
+    for (const [what, press, wanted] of [
+      ["without a click on it no password link is offered", "#other", false],
+      ["after 'Change password' the link is offered on the page", "#change", true],
+      ["after 'Forgot password?' it is offered on the next page", "#forgot", true],
+    ]) {
+      only();
+      await fresh();
+      await sleep(3000);
+      page = await open("http://localhost:8765/account");
+      const count = context.pages().length;
+      await sleep(1000);
+      await page.click(press);
+      await sleep(1500);
+      only("password.eml");
+      check(what, (await offeredSoon()) === wanted && context.pages().length === count);
+      if (wanted) await sleep(700);
+      await page.screenshot({ path: path.join(SHOTS, `password-${press.slice(1)}.png`) });
+      await page.evaluate(() => sessionStorage.clear());
+      await page.close();
+    }
+    await set({ autoFill: autoBefore });
 
     // --- Popup with codes
     await fresh();

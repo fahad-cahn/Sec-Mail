@@ -2,6 +2,14 @@
 
 The newest version is at the top.
 
+## 2.0.3
+
+- The popup shows the link from a "reset your password" or "set your password" email. After a
+  click on "Change password" or "Forgot password?" it also appears on the page by itself.
+  It is never opened without a click.
+- A code of more than eight characters stays readable while it is copied.
+- When a new code comes in, the one before it is the one shown under "Earlier".
+
 ## 2.0.0
 
 - **Sec-Mail updates itself.** It looks for a new version once a day and installs it. The

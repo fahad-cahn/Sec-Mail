@@ -45,9 +45,11 @@ folder on a shared drive.
 - From any other sender the code is only **shown**, with a warning that names
   the sender. It is shown inside a sealed part of the page that the page's own
   scripts cannot read.
-- A verify or sign-in **link is never opened by itself**. You see where it goes
+- A verify, sign-in or password **link is never opened by itself**. You see where it goes
   and click. A link from a sender that is not the page's own site is not even
-  offered on the page; it is only in the Sec-Mail popup, if you go looking.
+  offered on the page; it is only in the Sec-Mail popup, if you go looking. A
+  password link is offered on the page only after you clicked something like
+  "Change password" there.
 - The service only listens on this computer (`127.0.0.1`), asks for a secret
   on every request, refuses requests that come from websites, and, once
   installed, only answers the Sec-Mail extension itself, not other extensions.
