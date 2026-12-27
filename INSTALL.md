@@ -11,16 +11,14 @@ which does most of the work.
 **Before you start**
 
 - You need **Chrome** or **Edge**, on Windows or a Mac.
-- This project is private. Fahad has to give your GitHub account access first.
-  Accept the invitation that GitHub emails you.
 
 **1. Give this to Claude Code or Codex.** Open it on your computer (not the website)
 and paste:
 
 ```text
 Install Sec-Mail on this computer for me.
-1. Clone https://github.com/fahad-cahn/Sec-Mail (it is private; use my GitHub
-   sign-in) into a folder named Sec-Mail in my home folder.
+1. Clone https://github.com/fahad-cahn/Sec-Mail into a folder named Sec-Mail in my
+   home folder.
 2. Read INSTALL.md in it and follow the part "For Claude or Codex".
 Tell me in simple words when it is my turn to click something.
 ```
@@ -74,12 +72,8 @@ Skip this if you are already in the folder. Clone into the home folder. On a Mac
 never use Downloads, Desktop or Documents: the installer refuses those.
 
 ```text
-gh repo clone fahad-cahn/Sec-Mail Sec-Mail
+git clone https://github.com/fahad-cahn/Sec-Mail.git Sec-Mail
 ```
-
-Without `gh`, use `git clone https://github.com/fahad-cahn/Sec-Mail.git`. "Repository not
-found" means that this GitHub account has no access yet, or that another account is
-signed in. The person should ask Fahad for access and accept the invitation.
 
 ### 2. Check Python
 
