@@ -2,6 +2,14 @@
 
 The newest version is at the top.
 
+## 2.0.7
+
+- A new link to verify an email, sign in, or set or reset a password now shows on the page by
+  itself whenever that site is in front, whatever the page says. The card
+  shows the site's icon, who the email is from and the mailbox it came to. It is still never opened without a click.
+- A new link for any other site only puts a small dot on the Sec-Mail icon.
+- For this the mailboxes are looked at every half minute while the browser is open.
+
 ## 2.0.4
 
 - No button on more pages that ask for a code from an authenticator app: the words around

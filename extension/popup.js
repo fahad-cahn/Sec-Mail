@@ -1,5 +1,7 @@
 import {
   ageText,
+  boxName,
+  clearDots,
   clock,
   fetchCode,
   getEmails,
@@ -7,17 +9,20 @@ import {
   getSettings,
   getStatus,
   isTrusted,
+  knownBoxes,
   linkHost,
   linkWords,
   markUsed,
   pause,
   problemsText,
-  providerOf,
+  readBoxes,
   siteOf,
   startService,
   updateIfChanged,
 } from "./lib.js";
 import "./motion.js";
+
+clearDots(); // whatever the dot on the icon was about is shown here
 
 const $ = (id) => document.getElementById(id);
 let tab;
@@ -177,7 +182,7 @@ async function load() {
 async function showBox(item) {
   const draw = (box = {}) => {
     const name = document.createElement("span");
-    name.textContent = item.mailbox || box.address?.split("@")[0] || item.account;
+    name.textContent = boxName(item, box);
     $("box").title = box.address || name.textContent;
     $("box").replaceChildren(name);
     if (!box.provider) return;
@@ -186,18 +191,9 @@ async function showBox(item) {
     icon.alt = "";
     $("box").prepend(icon);
   };
-  // Remembered while the browser is open, so the icon is there at once.
-  const { boxes } = await chrome.storage.session.get({ boxes: {} });
-  draw(boxes[item.account]);
+  draw((await knownBoxes())[item.account]); // so the icon is there at once
   try {
-    const { accounts, addresses, kinds, hosts } = await getStatus();
-    const now = Object.fromEntries(
-      Object.keys(accounts).map((name) => [
-        name,
-        { address: addresses?.[name] ?? "", provider: providerOf(kinds?.[name], hosts?.[name]) },
-      ]),
-    );
-    await chrome.storage.session.set({ boxes: now });
+    const now = await readBoxes();
     if (current === item) draw(now[item.account]);
   } catch {
     // Without it the name alone is shown.

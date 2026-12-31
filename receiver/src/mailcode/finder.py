@@ -331,6 +331,25 @@ class Finder:
         found.sort(key=lambda f: f.message.received, reverse=True)
         return found[:limit]
 
+    def links(self, site: str, waiting: bool) -> list[Found]:
+        """The links that arrived in the last few minutes, newest first, for the browser
+        to show without being asked. `waiting`: one is probably on its way, so the
+        mailboxes are watched closely; otherwise each gets a single look.
+        """
+        if self.paused:
+            return []
+        asked = time.time()
+        if waiting:
+            self.wake()
+        else:
+            self.wake(4, waiting=False)
+            while time.time() - asked < 8 and any(reader.read_at < asked for reader in self.readers):
+                time.sleep(0.1)
+        messages, _ = self._snapshot()
+        since = time.time() - self.config["fresh_seconds"]
+        found = [f for f in self._all(messages, site, set()) if f.link and f.message.received >= since]
+        return sorted(found, key=lambda f: f.message.received, reverse=True)
+
     def emails(self, limit: int = 5) -> list[Message]:
         """The emails of the last few minutes in which no code was found, newest
         first, so the user can look for it with their own eyes."""

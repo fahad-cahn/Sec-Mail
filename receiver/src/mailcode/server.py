@@ -5,6 +5,7 @@ It listens on this computer only (127.0.0.1) and answers four questions:
     GET /v1/status                   which mailboxes are connected
     GET /v1/code?site=example.com    the fresh sign-in code, if there is one
     GET /v1/recent?site=example.com  the codes of the last few minutes
+    GET /v1/links?site=example.com   the links that just arrived
     GET /v1/emails                   the emails of the last few minutes without a code
 
 Every request needs the pairing token. Requests from web pages are refused,
@@ -268,6 +269,11 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/v1/recent":
             site = query.get("site", [""])[0][:255]
             self._send(200, {"items": [self._describe(f) for f in self.finder.recent(site)]})
+        elif url.path == "/v1/links":
+            # Links that just arrived. With waiting=1 one is expected any moment.
+            site = query.get("site", [""])[0][:255]
+            found = self.finder.links(site, waiting=bool(query.get("waiting")))
+            self._send(200, {"items": [self._describe(f) for f in found]})
         elif url.path == "/v1/emails":
             # For the popup, when no code was found: the user may see it themself.
             self._send(

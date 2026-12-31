@@ -151,6 +151,24 @@ export function providerOf(kind, host = "") {
   return "";
 }
 
+// Each mailbox's address and provider, by its name. Remembered while the browser is open.
+export async function readBoxes() {
+  const { accounts, addresses, kinds, hosts } = await getStatus();
+  const boxes = Object.fromEntries(
+    Object.keys(accounts).map((name) => [
+      name,
+      { address: addresses?.[name] ?? "", provider: providerOf(kinds?.[name], hosts?.[name]) },
+    ]),
+  );
+  await chrome.storage.session.set({ boxes });
+  return boxes;
+}
+
+export const knownBoxes = async () => (await chrome.storage.session.get({ boxes: {} })).boxes;
+
+// What a mailbox is called: the name the user gave it, or the start of its address.
+export const boxName = (item, box) => item.mailbox || box?.address?.split("@")[0] || item.account;
+
 // Opens the browser for the sign-in. Watch getStatus().signin for how it went.
 export const addMailbox = (kind) => ask(`/v1/mailboxes?${new URLSearchParams({ kind })}`, "POST");
 // Gives up on a sign-in that is still open in the browser.
@@ -169,11 +187,19 @@ export async function getRecent(site) {
   return items;
 }
 
+// The links that arrived in the last few minutes, newest first. `waiting`: one is
+// probably on its way, so the mailboxes are watched closely for a while.
+export async function getLinks(site, waiting) {
+  const query = new URLSearchParams({ site });
+  if (waiting) query.set("waiting", "1");
+  return (await ask(`/v1/links?${query}`)).items;
+}
+
 // The emails of the last few minutes in which no code was found, newest first.
 export const getEmails = async () => (await ask("/v1/emails")).items;
 
 // Emails already handed out in this browser session, so asking again brings the next one.
-async function usedKeys() {
+export async function usedKeys() {
   return (await chrome.storage.session.get({ used: [] })).used;
 }
 
@@ -294,14 +320,66 @@ export async function copyInBackground(text) {
 export const passing = (state) =>
   /could not reach|connection to the mail server broke|trying again|with error (429|5\d\d)/i.test(state);
 
+// A new link for a site that is not in front gets a small dot on the icon, until
+// the popup is opened or the link is a few minutes old.
+const DOT_MS = 5 * 60_000;
+
+export async function addDot(key, sender) {
+  const { dots } = await chrome.storage.session.get({ dots: [] });
+  await chrome.storage.session.set({ dots: [...dots, { key, sender, at: Date.now() }].slice(-10) });
+  await showBadge();
+}
+
+export async function clearDots() {
+  await chrome.storage.session.remove("dots");
+  await showBadge();
+}
+
+// The icon with a dot in its top right corner, with a clear ring around the dot.
+async function dottedIcon(size) {
+  const file = await fetch(chrome.runtime.getURL("icons/128.png"));
+  const canvas = new OffscreenCanvas(size, size);
+  const draw = canvas.getContext("2d");
+  draw.drawImage(await createImageBitmap(await file.blob()), 0, 0, size, size);
+  const circle = (radius) => {
+    draw.beginPath();
+    draw.arc(size * 0.81, size * 0.19, size * radius, 0, 2 * Math.PI);
+    draw.fill();
+  };
+  draw.globalCompositeOperation = "destination-out";
+  circle(0.26);
+  draw.globalCompositeOperation = "source-over";
+  draw.fillStyle = "#e5484d";
+  circle(0.18);
+  return draw.getImageData(0, 0, size, size);
+}
+
+const PLAIN_ICON = { 16: "icons/16.png", 48: "icons/48.png", 128: "icons/128.png" };
+
+// Returns who the newest waiting link is from, or "".
+async function showDot() {
+  const { dots, dotted } = await chrome.storage.session.get({ dots: [], dotted: false });
+  const waiting = dots.filter((dot) => Date.now() - dot.at < DOT_MS);
+  if (waiting.length !== dots.length) await chrome.storage.session.set({ dots: waiting });
+  if (Boolean(waiting.length) !== dotted) {
+    if (waiting.length) await chrome.action.setIcon({ imageData: { 16: await dottedIcon(16), 32: await dottedIcon(32) } });
+    else await chrome.action.setIcon({ path: PLAIN_ICON });
+    await chrome.storage.session.set({ dotted: Boolean(waiting.length) });
+  }
+  return waiting.at(-1)?.sender ?? "";
+}
+
 export async function showBadge() {
+  const linkFrom = await showDot().catch(() => "");
   const { problems } = await chrome.storage.local.get({ problems: [] });
   await chrome.action.setBadgeBackgroundColor({ color: "#b45309" });
   await chrome.action.setBadgeText({ text: problems.length ? "!" : "" });
   await chrome.action.setTitle({
     title: problems.length
       ? `Sec-Mail: ${problems.join(", ")} ${problems.length === 1 ? "needs" : "need"} you to sign in again`
-      : "Sec-Mail: get the emailed code",
+      : linkFrom
+        ? `Sec-Mail: new link from ${linkFrom}`
+        : "Sec-Mail: get the emailed code",
   });
 }
 

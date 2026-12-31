@@ -713,8 +713,8 @@ const only = (...names) => {
     check("popup shows a password link", (await popup.innerText("#linkTitle")) === "Password link" && (await popup.innerText("#open")) === "Set password" && (await popup.isVisible("#copyLink")), await popup.innerText("#linkbox"));
     await popup.screenshot({ path: path.join(SHOTS, "popup-password.png") });
 
-    // --- The same link on the page: only after a click on "Change password"
-    const offered = () => worker.evaluate(async () => Object.keys(await chrome.storage.session.get()).some((name) => name.startsWith("link:")));
+    // --- The same link on the page, by itself
+    const offered = () => worker.evaluate(async () => (await chrome.storage.session.get({ carded: [] })).carded.length > 0);
     const offeredSoon = async () => {
       for (let i = 0; i < 24; i++) {
         if (await offered()) return true;
@@ -724,26 +724,51 @@ const only = (...names) => {
     };
     const { autoFill: autoBefore } = await worker.evaluate(() => chrome.storage.local.get("autoFill"));
     await set({ autoFill: true });
-    for (const [what, press, wanted] of [
-      ["without a click on it no password link is offered", "#other", false],
-      ["after 'Change password' the link is offered on the page", "#change", true],
-      ["after 'Forgot password?' it is offered on the next page", "#forgot", true],
+    // The look at the mailboxes that comes around every half minute, now.
+    const lookNow = () => worker.evaluate(() => chrome.alarms.onAlarm.dispatch({ name: "mailcode-links" }));
+    const dotted = () => worker.evaluate(async () => (await chrome.storage.session.get({ dotted: false })).dotted);
+    for (const [what, press] of [
+      ["after 'Change password' the link is offered on the page", "#change"],
+      ["after 'Forgot password?' it is offered on the next page", "#forgot"],
+      ["without a click on it the link is offered too", "#other"],
     ]) {
       only();
-      await fresh();
       await sleep(3000);
+      await fresh();
       page = await open("http://localhost:8765/account");
       const count = context.pages().length;
       await sleep(1000);
       await page.click(press);
       await sleep(1500);
       only("password.eml");
-      check(what, (await offeredSoon()) === wanted && context.pages().length === count);
-      if (wanted) await sleep(700);
+      if (press === "#other") await sleep(500).then(lookNow);
+      check(what, (await offeredSoon()) && context.pages().length === count && !(await dotted()));
+      await sleep(700);
       await page.screenshot({ path: path.join(SHOTS, `password-${press.slice(1)}.png`) });
       await page.evaluate(() => sessionStorage.clear());
       await page.close();
     }
+    // With another site in front there is no card, only a dot on the icon.
+    await popup.goto("about:blank"); // a popup that stays open would take the link first
+    only();
+    await sleep(3000);
+    await fresh();
+    page = await open("http://127.0.0.1:8765/account");
+    await sleep(1000);
+    only("verify.eml");
+    await sleep(500);
+    await lookNow();
+    for (let i = 0; i < 24 && !(await dotted()); i++) await sleep(500);
+    check("on another site a new link only puts a dot on the icon", (await dotted()) && !(await offered()));
+    await page.screenshot({ path: path.join(SHOTS, "link-elsewhere.png") });
+    await page.goto("http://localhost:8765/account");
+    await lookNow();
+    await sleep(3000);
+    check("and gets no card afterwards", !(await offered()));
+    await page.close();
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    for (let i = 0; i < 10 && (await dotted()); i++) await sleep(300);
+    check("opening the popup takes the dot away", !(await dotted()));
     await set({ autoFill: autoBefore });
     // Behind another tab the browser holds back what slides open; a real popup is always in front.
     await popup.bringToFront();

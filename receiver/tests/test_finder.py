@@ -90,6 +90,25 @@ class FinderTests(unittest.TestCase):
         self.finder.find("other.example", wait=2.2, exclude=set(), older=True)
         self.assertGreater(time.time() - started, 2.0)
 
+    def test_links_that_just_arrived(self):
+        def link_mail(number, sender, age):
+            return Message(id=f"link-{number}", account="box", sender_name="", sender_email=sender,
+                           subject="Verify your email", text="Click the button.", received=time.time() - age,
+                           links=[("Verify email", f"https://example.com/verify?token={number}abcdef")])
+
+        box = CountingSource("box", [
+            link_mail(1, "noreply@example.com", 60), link_mail(2, "noreply@other.test", 5),
+            link_mail(3, "noreply@example.com", 400), code_mail("box", "noreply@example.com", "482913"),
+        ])
+        self.finder.sources = [box]
+        found = self.finder.links("example.com", waiting=False)
+        # Newest first, no codes, nothing older than three minutes.
+        self.assertEqual([f.message.id for f in found], ["link-2", "link-1"])
+        self.assertEqual([f.site_match for f in found], [0, 2])
+        self.assertLess(self.finder.busy_until, time.time())  # a single look, not a close watch
+        self.finder.pause(5)
+        self.assertEqual(self.finder.links("example.com", waiting=False), [])
+
     def test_nothing_is_handed_out_while_paused(self):
         self.finder.sources = [CountingSource("home", [code_mail("home", "noreply@example.com", "482913")])]
         until = self.finder.pause(60)

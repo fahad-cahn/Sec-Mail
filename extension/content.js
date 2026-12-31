@@ -512,7 +512,7 @@
       #head { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
       #card[data-tone="warn"] #title { color: var(--tone); }
       #close {
-        margin: -4px -6px -4px auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none;
+        flex: none; margin: -4px -6px -4px auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none;
         color: var(--muted); font-size: 18px; line-height: 1;
       }
       #close:hover { background: var(--sunken); color: var(--ink); }
@@ -524,6 +524,19 @@
       #code span { font: inherit; display: inline-block; animation: land .7s var(--bounce) backwards; animation-delay: calc(var(--i) * 45ms + .12s); }
       @keyframes land { from { opacity: 0; filter: blur(6px); transform: translateY(-16px) scale(1.2); } 45% { opacity: 1; filter: none; } }
       #detail { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; margin-top: 7px; font-size: 13px; }
+      #icon { flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--sunken); font-size: 13px; }
+      #icon canvas, #icon img { width: 20px; height: 20px; object-fit: contain; }
+      #who { min-width: 0; line-height: 1.35; }
+      #title { display: block; }
+      #card.wide { width: 332px; }
+      #card.wide #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* The mailbox the email came to. */
+      #box { flex: none; display: none; align-items: center; gap: 6px; max-width: 104px; margin-left: auto; padding: 4px 10px 4px 8px; border-radius: 99px; background: var(--sunken); font-size: 12px; }
+      #box svg { flex: none; width: 14px; height: 14px; display: none; }
+      #box[data-provider="gmail"] .gmail, #box[data-provider="outlook"] .outlook { display: block; }
+      #boxname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #card.wide #close { margin-left: 0; }
+      #small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; font-weight: 400; }
       #actions { display: none; gap: 7px; margin-top: 13px; flex-wrap: wrap; }
       #actions button {
         padding: 7px 14px; border-radius: 99px; border: 1px solid var(--line); background: none;
@@ -544,7 +557,10 @@
       <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#7537d6" d="M13 1h22v5a11 11 0 0 1-11 11H13A8 8 0 0 1 13 1Z"/><path fill="#5c27b3" d="M23 35H1v-5a11 11 0 0 1 11-11h11a8 8 0 0 1 0 16Z"/></svg>
     </button>
     <div id="card" role="status">
-      <div id="head"><span id="title"></span><button id="close" type="button" aria-label="Close">×</button></div>
+      <div id="head"><span id="icon" aria-hidden="true"></span><div id="who"><span id="title"></span><div id="small"></div></div><div id="box">
+        <svg class="gmail" xmlns="http://www.w3.org/2000/svg" viewBox="99 136 314 240"><path fill="#1e88e5" d="M99 197v157a22 22 0 0 0 22 22h52V253z"/><path fill="#4caf50" d="M413 197v157a22 22 0 0 1-22 22h-53V253z"/><path fill="#e53935" d="M173 159l83 62 82-62v94l-82 62-83-62z"/><path fill="#c62828" d="M173 253V159l-22-16.5a32 32 0 0 0-52 25.5v29z"/><path fill="#fbc02d" d="M338 253V159l22-16.5a32 32 0 0 1 53 25.5v29z"/></svg>
+        <svg class="outlook" xmlns="http://www.w3.org/2000/svg" viewBox="24 24 464 464" fill="none" stroke="#1177d1" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" d="M32 176c0-10 8-21 18-27L256 32l206 117c10 6 18 17 18 27L256 368z"/><path fill="#fff" stroke="none" d="M152 270V160a32 32 0 0 1 32-32h144a32 32 0 0 1 32 32v110l-104 98z"/><path d="M152 270V160a32 32 0 0 1 32-32h144a32 32 0 0 1 32 32v110M208 176h96M208 224h96M208 272h96"/><path fill="#64b5e6" d="M32 176l224 192 224-192v240a64 64 0 0 1-64 64H96a64 64 0 0 1-64-64z"/></svg>
+        <span id="boxname"></span></div><button id="close" type="button" aria-label="Close">×</button></div>
       <div id="code"></div>
       <div id="detail"></div>
       <div id="actions"><button id="primary" type="button"></button><button id="secondary" type="button"></button></div>
@@ -558,7 +574,7 @@
   let cardTimer;
   let leaving = null; // the card's way out, while it plays
   // actions: up to two of { label, run }. seconds: 0 keeps the card until replaced.
-  function card({ title, code = "", detail = "", tone = "info", actions = [], seconds = 8 }) {
+  function card({ title, code = "", detail = "", small = "", icon = null, mailbox = null, tone = "info", actions = [], seconds = 8 }) {
     mount();
     leaving?.cancel();
     leaving = null;
@@ -576,6 +592,14 @@
     ui("code").style.display = code ? "block" : "none";
     ui("detail").textContent = detail;
     ui("detail").style.display = detail ? "block" : "none";
+    ui("small").textContent = small;
+    ui("small").style.display = small ? "block" : "none";
+    ui("icon").style.display = icon ? "grid" : "none";
+    if (icon) showIcon(icon, title);
+    ui("card").classList.toggle("wide", Boolean(mailbox));
+    ui("box").style.display = mailbox ? "flex" : "none";
+    ui("box").dataset.provider = mailbox?.provider ?? "";
+    ui("boxname").textContent = mailbox?.name ?? "";
     ui("card").dataset.tone = tone;
     ui("card").style.display = "block";
     ui("actions").style.display = actions.length ? "flex" : "none";
@@ -594,6 +618,30 @@
     clearTimeout(cardTimer);
     if (seconds) cardTimer = setTimeout(hideCard, seconds * 1000);
   }
+  // The site's icon, or the sender's first letter while there is none.
+  async function showIcon({ bytes, url }, name) {
+    const place = ui("icon");
+    place.textContent = (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "@").toUpperCase();
+    if (bytes) {
+      try {
+        const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0))]));
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 40;
+        canvas.getContext("2d").drawImage(picture, 0, 0, 40, 40);
+        place.replaceChildren(canvas);
+        return;
+      } catch {
+        // Then as a picture, below.
+      }
+    }
+    if (!url) return;
+    // An SVG icon, which only a page can draw.
+    const image = document.createElement("img");
+    image.alt = "";
+    image.addEventListener("load", () => place.replaceChildren(image));
+    image.src = url;
+  }
+
   function hideCard() {
     clearTimeout(cardTimer);
     if (leaving || ui("card").style.display !== "block") return;
@@ -621,7 +669,7 @@
 
   // ---- The button next to the field -------------------------------------------
 
-  let settings = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {} };
+  let settings = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {}, theme: "system" };
   let anchor = null; // the element the button sits beside
   let busy = false; // a request the user asked for is running
   let watching = false; // a background wait for the email is running
@@ -796,10 +844,13 @@
       // Shown once: a later wait on this page passes this email over.
       if (delivery.key) skipped.push(delivery.key);
       setPasswordAt(0);
-      const caution = delivery.trusted ? "" : "\nThe sender is not this site. Check the address first.";
+      const caution = delivery.trusted ? "" : `Opens ${delivery.host}\nThe sender is not this site. Check the address first.`;
       card({
-        title: delivery.words.title,
-        detail: `${delivery.text}\nOpens ${delivery.host}${caution}`,
+        title: delivery.from,
+        small: delivery.email,
+        detail: caution,
+        icon: { bytes: delivery.icon, url: delivery.iconUrl },
+        mailbox: delivery.mailbox,
         tone: delivery.trusted ? "info" : "warn",
         seconds: SHOW_SECONDS,
         actions: [
@@ -860,6 +911,7 @@
         again: Boolean(target) && (typed === "" || typed !== lastCode),
         given,
       });
+      if (delivery?.kind === "link") firstCard(delivery.key); // asked for: shown either way
       apply(delivery ?? { kind: "none", text: "Sec-Mail did not answer." });
     } catch {
       // The extension was reloaded or removed while this page stayed open.
@@ -869,6 +921,9 @@
       busy = false;
     }
   }
+
+  // A link is only shown once by itself, whichever way it was found.
+  const firstCard = (key) => chrome.runtime.sendMessage({ type: "mailcode-first-card", key }).catch(() => false);
 
   // Unasked: while a code field is showing and still empty, wait for the email.
   async function watch() {
@@ -893,7 +948,6 @@
           auto: true,
           to: addressOnPage(),
           watching: Math.round((Date.now() - (passwordAsked() ? Math.min(started, passwordAt) : started)) / 1000),
-          password: passwordAsked(),
           skip: skipped,
         });
         if (mine !== round) return;
@@ -901,6 +955,10 @@
         if (!delivery || delivery.kind === "silent") {
           if (delivery?.skip) skipped.push(delivery.skip);
           await sleep(delivery?.retryIn ?? 300);
+          continue;
+        }
+        if (delivery.kind === "link" && !(await firstCard(delivery.key))) {
+          skipped.push(delivery.key);
           continue;
         }
         apply(delivery);
@@ -926,7 +984,12 @@
       reply(true);
     } else if (message?.type === "mailcode-apply") {
       mount();
-      reply(apply(message.delivery));
+      const { delivery } = message;
+      if (delivery.kind !== "link") reply(apply(delivery));
+      else {
+        reply(true);
+        firstCard(delivery.key).then((first) => first && apply(delivery));
+      }
     } else if (message?.type === "mailcode-status") {
       // For the popup: what Sec-Mail sees on this page.
       reply({ field: Boolean(findField()), asks: pageAsksForCode(), watching, address: addressOnPage() });
@@ -935,7 +998,7 @@
 
   // ---- Start ------------------------------------------------------------------
 
-  const wanted = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {} };
+  const wanted = { token: "", pageButton: true, autoFill: true, autoSubmit: false, siteRules: {}, theme: "system" };
   // For the background worker, which asks each frame of a page whether the code field is in it.
   globalThis.__mailcodeHasField = () => Boolean(findField());
   chrome.storage.local.get(wanted).then((saved) => {

@@ -17,6 +17,7 @@ security experts. Decide with that in mind.
 | **Web pages** | The extension runs on every page so it can spot code boxes. It looks at the page's input boxes and the words around them. It does not read what you type, your passwords, or the rest of the page. |
 | **The internet** | Sec-Mail talks to your mail provider to read your own mail. Once a day it asks GitHub for a new version of itself, with the GitHub sign-in Git already has. Nothing else. There is no Sec-Mail server. |
 
+While the browser is open, the mailboxes are looked at every half minute for a new link.
 Only emails from the last 10 minutes are looked at, and only to find a code or
 a verify link. When no code is found, the Sec-Mail popup shows you those emails
 (sender, subject and the first part of the text). Web pages cannot see them.
