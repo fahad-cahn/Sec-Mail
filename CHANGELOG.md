@@ -2,6 +2,11 @@
 
 The newest version is at the top.
 
+## 2.0.4
+
+- No button on more pages that ask for a code from an authenticator app: the words around
+  the box are now also read when the box sits inside a component of the page.
+
 ## 2.0.3
 
 - The popup shows the link from a "reset your password" or "set your password" email. After a

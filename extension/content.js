@@ -143,12 +143,17 @@
     Boolean(el.closest('[role="search"], search')) ||
     NOT_A_CODE_BOX.test(`${labelOf(el)} ${el.autocomplete}`);
 
+  // One step further out from a part of the page. A component keeps its insides in a
+  // shadow root: from there it goes on to the component itself and what is around it.
+  const outward = (node) => node.parentElement ?? (node instanceof ShadowRoot ? node.host : node.parentNode instanceof ShadowRoot ? node.parentNode : null);
+  const wordsIn = (block) => (block instanceof ShadowRoot ? [...block.children].map((el) => el.innerText ?? "").join("\n") : block.innerText ?? "");
+
   // The words right next to a box, for labels that are not linked to it
   // (<span>Security code (CVV)</span><input>): the smallest block around it
   // that has a little text.
   function nearbyWords(el) {
-    for (let block = el.parentElement, level = 0; block && level < 4; block = block.parentElement, level++) {
-      const here = (block.innerText ?? "").trim();
+    for (let block = outward(el), level = 0; block && level < 4; block = outward(block), level++) {
+      const here = wordsIn(block).trim();
       if (here) return here.length > 200 ? "" : here;
     }
     return "";
@@ -178,24 +183,27 @@
   // heading further out that says "check your email", and the other way round.
   const appCode = (el) => {
     if (NOT_EMAILED.test(labelOf(el))) return !EMAILED.test(labelOf(el));
-    for (let block = el.parentElement, level = 0; block && level < 8; block = block.parentElement, level++) {
-      const here = block.innerText ?? "";
+    for (let block = outward(el), level = 0; block && level < 16; block = outward(block), level++) {
+      const here = wordsIn(block);
       if (here.length > 1500) break;
       const app = NOT_EMAILED.test(here);
       const mail = EMAILED.test(here);
       if (app || mail) return app && !mail;
     }
-    return false;
+    // Nothing around the box says it: then a short page that is about an authenticator
+    // app, and does not say that anything was sent, decides.
+    const page = document.body?.innerText ?? "";
+    return page.length <= SHORT_PAGE && /authenticator|authentication app/i.test(page) && !pageSaysSent();
   };
   const notACodeField = (el) => appCode(el) || UNWANTED.test(labelOf(el)) || /\b(cvc|cvv|csc|cid)\b|card/i.test(nearbyWords(el)) || inCardForm(el);
 
   // Is the text right around this box about an emailed code? Looks at the
   // smallest surrounding block that has some text, not at the whole page.
   function askedNearby(el) {
-    let block = el.parentElement;
+    let block = outward(el);
     let text = "";
-    for (let level = 0; block && level < 6; level++, block = block.parentElement) {
-      const here = block.innerText ?? "";
+    for (let level = 0; block && level < 6; level++, block = outward(block)) {
+      const here = wordsIn(block);
       if (here.length > 1500) break;
       text = here;
     }

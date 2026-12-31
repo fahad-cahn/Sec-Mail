@@ -16,7 +16,22 @@ const shell = (body) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail au
 <body style="font-family:system-ui;max-width:420px;margin:60px auto">
 <h2>Check your email</h2><p>We sent you a code.</p>${body}</body>`;
 const raw = (body) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body style="font-family:system-ui;max-width:420px;margin:60px auto">${body}</body>`;
+// A page made of components, like Reddit's: the box is two shadow roots deep, and what
+// it is for stands around the inner component, or inside the outer one.
+const components = (outside, inside) => `<!doctype html><meta charset="utf-8"><title>Sec-Mail automated test</title><body>
+  ${outside}<sign-in></sign-in><script>
+    sessionStorage.setItem("mailcode-address-at", String(Date.now())); // the address was typed on the step before
+    const part = (name, html) => customElements.define(name, class extends HTMLElement {
+      connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = html; }
+    });
+    part("text-box", '<label><span>Verification code *</span><input id="one" name="otp" autocomplete="one-time-code"></label>');
+    part("sign-in", '<div>${inside}<div><text-box></text-box></div></div>');
+  </script></body>`;
+const APP_WORDS = "<h1>Enter the 6-digit code from your authenticator app</h1><p>Two-factor authentication is on for this account.</p>";
 const PAGES = {
+  "/x-app-around": components(APP_WORDS, ""),
+  "/x-app-inside": components("", APP_WORDS),
+  "/y-components": components("", "<h1>Verify your email</h1><p>Enter the 6-digit code we emailed you.</p>"),
   "/": shell(`<form><input id="one" autocomplete="one-time-code" inputmode="numeric" style="font-size:18px;padding:8px;width:220px"></form>`),
   "/boxes": shell(`<form>${'<input maxlength="1" class="box" style="width:38px;height:44px;font-size:20px;text-align:center;margin-right:6px">'.repeat(6)}</form>`),
   "/plain": shell(`<form><label>Code <input id="one" name="code" style="font-size:18px;padding:8px"></label></form>`),
@@ -467,7 +482,7 @@ const only = (...names) => {
     check("a row of boxes with no length limit gets one character each", spread, await page.evaluate(() => [...document.querySelectorAll(".r")].map((b) => b.value).join("|")));
     await page.close();
 
-    for (const [route, what] of [["/x-es-postal", "a Spanish postcode box"], ["/x-zh-sms", "a Chinese text-message code box"], ["/x-ja-coupon", "a Japanese coupon box"], ["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"], ["/x-zoom", "a Zoom join box (meeting ID and passcode)"], ["/x-coupon", "a coupon box at checkout"], ["/x-giftcard", "a gift card redeem page"], ["/x-productkey", "a product key box"], ["/x-tv", "a TV sign-in code box"], ["/x-device", "a device-login code box"], ["/x-classroom", "a class code box"], ["/x-pin", "a bank PIN box"], ["/x-token", "an API token box in settings"], ["/x-steam", "a code from a phone app"], ["/x-whatsapp", "a code sent by WhatsApp"], ["/x-push", "a box on a page that only shows a push prompt"], ["/x-invite", "an invite code at sign-up"], ["/x-tracking", "a parcel tracking box"], ["/x-wifi", "a plain code box with no word about sending"], ["/x-backup", "a backup-code box"]]) {
+    for (const [route, what] of [["/x-es-postal", "a Spanish postcode box"], ["/x-zh-sms", "a Chinese text-message code box"], ["/x-ja-coupon", "a Japanese coupon box"], ["/readme", "a long page that only talks about codes"], ["/lookup", "a search box on a page that asks for a code"], ["/card", "a card's security code (CVV) in a password manager"], ["/checkout", "a card's security code at a checkout"], ["/authenticator", "an authenticator app's code box"], ["/x-app-around", "an authenticator app's box inside a component"], ["/x-app-inside", "an authenticator app's box in a component inside another"], ["/sms", "a code box for a text message"], ["/meet", "a meeting-code box (like Google Meet)"], ["/redeem", "a plain code box on a page that sent nothing"], ["/x-zoom", "a Zoom join box (meeting ID and passcode)"], ["/x-coupon", "a coupon box at checkout"], ["/x-giftcard", "a gift card redeem page"], ["/x-productkey", "a product key box"], ["/x-tv", "a TV sign-in code box"], ["/x-device", "a device-login code box"], ["/x-classroom", "a class code box"], ["/x-pin", "a bank PIN box"], ["/x-token", "an API token box in settings"], ["/x-steam", "a code from a phone app"], ["/x-whatsapp", "a code sent by WhatsApp"], ["/x-push", "a box on a page that only shows a push prompt"], ["/x-invite", "an invite code at sign-up"], ["/x-tracking", "a parcel tracking box"], ["/x-wifi", "a plain code box with no word about sending"], ["/x-backup", "a backup-code box"]]) {
       await fresh();
       only("site.eml");
       page = await open("http://localhost:8765" + route);
@@ -477,10 +492,11 @@ const only = (...names) => {
         return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
       }, "http://localhost:8765" + route);
       check(`${what} is left alone`, seen.field === false && (await page.inputValue("#one")) === "", JSON.stringify(seen));
+      await page.evaluate(() => sessionStorage.clear()); // the pages share a tab
       await page.close();
     }
 
-    for (const [route, what] of [["/y-booking", "Booking-style: code sent to an address"], ["/y-microsoft", "Microsoft-style: code emailed to a masked address"], ["/y-plaincode", "a box just called Code after an email was sent"], ["/y-unnamed", "an unnamed box right under 'we sent you a code'"], ["/y-german", "a German page: Code an Ihre E-Mail gesendet"], ["/y-both", "a page offering email or an app, email first"], ["/y-es", "a page in Spanish"], ["/y-fr", "a page in French"], ["/y-tr", "a page in Turkish"], ["/y-ru", "a page in Russian"], ["/y-ar", "a page in Arabic"], ["/y-ja", "a page in Japanese"], ["/y-zh", "a page in Chinese"], ["/y-ko", "a page in Korean"]]) {
+    for (const [route, what] of [["/y-booking", "Booking-style: code sent to an address"], ["/y-microsoft", "Microsoft-style: code emailed to a masked address"], ["/y-plaincode", "a box just called Code after an email was sent"], ["/y-unnamed", "an unnamed box right under 'we sent you a code'"], ["/y-german", "a German page: Code an Ihre E-Mail gesendet"], ["/y-both", "a page offering email or an app, email first"], ["/y-components", "an emailed code's box in a component"], ["/y-es", "a page in Spanish"], ["/y-fr", "a page in French"], ["/y-tr", "a page in Turkish"], ["/y-ru", "a page in Russian"], ["/y-ar", "a page in Arabic"], ["/y-ja", "a page in Japanese"], ["/y-zh", "a page in Chinese"], ["/y-ko", "a page in Korean"]]) {
       page = await open("http://localhost:8765" + route);
       await sleep(2500);
       const seen = await options.evaluate(async (address) => {
@@ -488,6 +504,7 @@ const only = (...names) => {
         return chrome.tabs.sendMessage(found.id, { type: "mailcode-status" });
       }, "http://localhost:8765" + route);
       check(`${what} is recognised`, seen.field === true, JSON.stringify(seen));
+      await page.evaluate(() => sessionStorage.clear()); // the pages share a tab
       await page.close();
     }
 
@@ -728,6 +745,8 @@ const only = (...names) => {
       await page.close();
     }
     await set({ autoFill: autoBefore });
+    // Behind another tab the browser holds back what slides open; a real popup is always in front.
+    await popup.bringToFront();
 
     // --- Popup with codes
     await fresh();
